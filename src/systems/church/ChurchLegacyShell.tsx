@@ -2,7 +2,7 @@ import { ReactNode, useCallback, useMemo, useState } from "react";
 import { useNavigate } from "react-router-dom";
 import {
   Archive,
-  ArrowDownCircle,
+  Barcode,
   Bell,
   BookOpen,
   Building2,
@@ -15,17 +15,26 @@ import {
   FileBadge2,
   FileSpreadsheet,
   FileText,
+  Filter,
   FolderKanban,
   Grip,
   HandHeart,
   Home,
   Landmark,
+  Layers,
   LayoutDashboard,
   LogOut,
   Menu,
+  PiggyBank,
   Printer,
+  QrCode,
   Receipt,
+  RotateCcw,
   Settings2,
+  Shield,
+  Shuffle,
+  Smartphone,
+  Ticket,
   User,
   UserCheck,
   Users,
@@ -41,13 +50,12 @@ import {
   PopoverTrigger,
 } from "@/components/ui/popover";
 import { ChurchModuleId, ContractOverrides, ModuleId, PlatformContract } from "@/platform/types";
-import { getModuleById } from "@/platform/catalog";
 import { useContractAccess } from "@/platform/useContractAccess";
 import { useUserRole } from "@/hooks/useUserRole";
 import { switchToOwnerMode, useViewerSession } from "@/platform/session";
 import { supabase } from "@/integrations/supabase/client";
 import { ChurchSecretariatPreview, SecretariatSection } from "@/systems/church/ChurchSecretariatPreview";
-import { ChurchTreasuryPreview, TreasurySection } from "@/systems/church/ChurchTreasuryPreview";
+import { ChurchTreasuryPreview } from "@/systems/church/ChurchTreasuryPreview";
 import { EbdPortal } from "@/systems/ebd/EbdPortal";
 import {
   ChurchCantinaContractView,
@@ -55,6 +63,49 @@ import {
   ChurchMembroContractView,
   ChurchSocialContractView,
 } from "@/systems/church/modules/ChurchLabContractAdapters";
+import { ChurchTreasuryProvider } from "@/systems/church/treasury/useChurchTreasuryStore";
+import {
+  FINANCIAL_REPORT_TITLES,
+  FinancialReportNumber,
+  TreasuryModalKind,
+} from "@/systems/church/treasury/treasuryTypes";
+import {
+  BanksModal,
+  ChartOfAccountsTab,
+  CheckingAccountsTab,
+  DepartmentsModal,
+  DocTypesModal,
+} from "@/systems/church/treasury/screens/CadastrosModalsAndTabs";
+import {
+  BirthdaysFilterReportTab,
+  BirthdaysOfDayTab,
+} from "@/systems/church/treasury/screens/SecretariatBirthdayReportTabs";
+import { FinancialLedgerTab } from "@/systems/church/treasury/screens/launches/FinancialLedgerTab";
+import { FinancialScheduleTab } from "@/systems/church/treasury/screens/launches/FinancialScheduleTab";
+import { SimplifiedLaunchTab } from "@/systems/church/treasury/screens/launches/SimplifiedLaunchTab";
+import { UnifiedLaunchTab } from "@/systems/church/treasury/screens/launches/UnifiedLaunchTab";
+import { BatchLaunchTab } from "@/systems/church/treasury/screens/launches/BatchLaunchTab";
+import { CongregationRemittanceTab } from "@/systems/church/treasury/screens/launches/CongregationRemittanceTab";
+import {
+  BankReconciliationTab,
+  BankStatementModal,
+} from "@/systems/church/treasury/screens/banking/BankStatementAndReconciliation";
+import {
+  CarneReceiptModal,
+  GenerateChargesTab,
+  GenerateRemessaTab,
+  PrintChargesTab,
+} from "@/systems/church/treasury/screens/banking/ChargeAndCarneScreens";
+import {
+  FinancialClosingModal,
+  ReverseClosingModal,
+} from "@/systems/church/treasury/screens/closing/CashClosingModals";
+import {
+  FinancialRankingTab,
+  FinancialReportTab,
+  OfferingCountModal,
+  QuarterlyAnalysisTab,
+} from "@/systems/church/treasury/screens/reports/FinancialReportsScreens";
 
 export type LegacyTabId =
   | "sec-dashboard"
@@ -62,13 +113,38 @@ export type LegacyTabId =
   | "sec-igrejas"
   | "sec-documentos"
   | "sec-agenda"
-  | "tr-extrato"
-  | "tr-lancamento"
-  | "tr-entradas"
-  | "tr-saidas"
-  | "tr-conferencia"
-  | "tr-relatorios"
+  | "sec-rel-aniversariantes"
+  | "sec-rel-aniv-dia"
+  | "tr-contas-correntes"
+  | "tr-plano-contas"
   | "tr-predefinicoes"
+  | "tr-lancamentos-financeiros"
+  | "tr-programacao-financeira"
+  | "tr-lancamento-simplificado"
+  | "tr-lancamentos-unificados"
+  | "tr-lancamentos-lote"
+  | "tr-repasse-congregacao"
+  | "tr-gerar-boletos"
+  | "tr-gerar-remessa"
+  | "tr-conciliacao-bancaria"
+  | "tr-imprimir-boletos"
+  | "tr-rel-1"
+  | "tr-rel-2"
+  | "tr-rel-3"
+  | "tr-rel-4"
+  | "tr-rel-5"
+  | "tr-rel-6"
+  | "tr-rel-7"
+  | "tr-rel-8"
+  | "tr-rel-9"
+  | "tr-rel-10"
+  | "tr-rel-11"
+  | "tr-rel-12"
+  | "tr-rel-13"
+  | "tr-rel-14"
+  | "tr-rel-15"
+  | "tr-rel-17"
+  | "tr-rel-18"
   | "ebd-portal"
   | "extra-cantina"
   | "extra-livraria"
@@ -87,13 +163,41 @@ const LEGACY_TAB_CATALOG: Record<LegacyTabId, TabCatalogEntry> = {
   "sec-igrejas": { id: "sec-igrejas", title: "Igrejas / Congregações", module: "igreja_secretaria" },
   "sec-documentos": { id: "sec-documentos", title: "Emissão de Documentos", module: "igreja_secretaria" },
   "sec-agenda": { id: "sec-agenda", title: "Agenda Pastoral", module: "igreja_secretaria" },
-  "tr-extrato": { id: "tr-extrato", title: "Extrato Bancário & Saldos", module: "igreja_tesouraria" },
-  "tr-lancamento": { id: "tr-lancamento", title: "Lançamento Simplificado", module: "igreja_tesouraria" },
-  "tr-entradas": { id: "tr-entradas", title: "Lançamentos Financeiros", module: "igreja_tesouraria" },
-  "tr-saidas": { id: "tr-saidas", title: "Saídas & Pagamentos", module: "igreja_tesouraria" },
-  "tr-conferencia": { id: "tr-conferencia", title: "Conferência de Caixa", module: "igreja_tesouraria" },
-  "tr-relatorios": { id: "tr-relatorios", title: "Encerramento do Caixa / Balancete", module: "igreja_tesouraria" },
-  "tr-predefinicoes": { id: "tr-predefinicoes", title: "Configurar Lançamento", module: "igreja_tesouraria" },
+  "sec-rel-aniversariantes": { id: "sec-rel-aniversariantes", title: "Aniversariantes", module: "igreja_secretaria" },
+  "sec-rel-aniv-dia": { id: "sec-rel-aniv-dia", title: "Aniversariantes do Dia", module: "igreja_secretaria" },
+
+  "tr-contas-correntes": { id: "tr-contas-correntes", title: "Contas Correntes", module: "igreja_tesouraria" },
+  "tr-plano-contas": { id: "tr-plano-contas", title: "Plano de Contas", module: "igreja_tesouraria" },
+  "tr-predefinicoes": { id: "tr-predefinicoes", title: "Config. Cabeçalho & Térmica", module: "igreja_tesouraria" },
+  "tr-lancamentos-financeiros": { id: "tr-lancamentos-financeiros", title: "Lançamentos Financeiros", module: "igreja_tesouraria" },
+  "tr-programacao-financeira": { id: "tr-programacao-financeira", title: "Programação Financeira", module: "igreja_tesouraria" },
+  "tr-lancamento-simplificado": { id: "tr-lancamento-simplificado", title: "Lançamento Simplificado", module: "igreja_tesouraria" },
+  "tr-lancamentos-unificados": { id: "tr-lancamentos-unificados", title: "Lançamentos Unificados", module: "igreja_tesouraria" },
+  "tr-lancamentos-lote": { id: "tr-lancamentos-lote", title: "Lançamentos em Lote", module: "igreja_tesouraria" },
+  "tr-repasse-congregacao": { id: "tr-repasse-congregacao", title: "Repasse de Congregação", module: "igreja_tesouraria" },
+  "tr-gerar-boletos": { id: "tr-gerar-boletos", title: "Gerar Boletos", module: "igreja_tesouraria" },
+  "tr-gerar-remessa": { id: "tr-gerar-remessa", title: "Gerar Remessa", module: "igreja_tesouraria" },
+  "tr-conciliacao-bancaria": { id: "tr-conciliacao-bancaria", title: "Conciliação Bancária", module: "igreja_tesouraria" },
+  "tr-imprimir-boletos": { id: "tr-imprimir-boletos", title: "Imprimir Boletos", module: "igreja_tesouraria" },
+
+  "tr-rel-1": { id: "tr-rel-1", title: FINANCIAL_REPORT_TITLES[1].tabTitle, module: "igreja_tesouraria" },
+  "tr-rel-2": { id: "tr-rel-2", title: FINANCIAL_REPORT_TITLES[2].tabTitle, module: "igreja_tesouraria" },
+  "tr-rel-3": { id: "tr-rel-3", title: FINANCIAL_REPORT_TITLES[3].tabTitle, module: "igreja_tesouraria" },
+  "tr-rel-4": { id: "tr-rel-4", title: FINANCIAL_REPORT_TITLES[4].tabTitle, module: "igreja_tesouraria" },
+  "tr-rel-5": { id: "tr-rel-5", title: FINANCIAL_REPORT_TITLES[5].tabTitle, module: "igreja_tesouraria" },
+  "tr-rel-6": { id: "tr-rel-6", title: FINANCIAL_REPORT_TITLES[6].tabTitle, module: "igreja_tesouraria" },
+  "tr-rel-7": { id: "tr-rel-7", title: FINANCIAL_REPORT_TITLES[7].tabTitle, module: "igreja_tesouraria" },
+  "tr-rel-8": { id: "tr-rel-8", title: FINANCIAL_REPORT_TITLES[8].tabTitle, module: "igreja_tesouraria" },
+  "tr-rel-9": { id: "tr-rel-9", title: FINANCIAL_REPORT_TITLES[9].tabTitle, module: "igreja_tesouraria" },
+  "tr-rel-10": { id: "tr-rel-10", title: FINANCIAL_REPORT_TITLES[10].tabTitle, module: "igreja_tesouraria" },
+  "tr-rel-11": { id: "tr-rel-11", title: FINANCIAL_REPORT_TITLES[11].tabTitle, module: "igreja_tesouraria" },
+  "tr-rel-12": { id: "tr-rel-12", title: FINANCIAL_REPORT_TITLES[12].tabTitle, module: "igreja_tesouraria" },
+  "tr-rel-13": { id: "tr-rel-13", title: FINANCIAL_REPORT_TITLES[13].tabTitle, module: "igreja_tesouraria" },
+  "tr-rel-14": { id: "tr-rel-14", title: FINANCIAL_REPORT_TITLES[14].tabTitle, module: "igreja_tesouraria" },
+  "tr-rel-15": { id: "tr-rel-15", title: FINANCIAL_REPORT_TITLES[15].tabTitle, module: "igreja_tesouraria" },
+  "tr-rel-17": { id: "tr-rel-17", title: FINANCIAL_REPORT_TITLES[17].tabTitle, module: "igreja_tesouraria" },
+  "tr-rel-18": { id: "tr-rel-18", title: FINANCIAL_REPORT_TITLES[18].tabTitle, module: "igreja_tesouraria" },
+
   "ebd-portal": { id: "ebd-portal", title: "Portal EBD", module: "igreja_ebd" },
   "extra-cantina": { id: "extra-cantina", title: "Cantina & Eventos", module: "igreja_cantina" },
   "extra-livraria": { id: "extra-livraria", title: "Livraria EBD", module: "igreja_livraria" },
@@ -101,7 +205,19 @@ const LEGACY_TAB_CATALOG: Record<LegacyTabId, TabCatalogEntry> = {
   "extra-membro": { id: "extra-membro", title: "Portal do Membro & PIX", module: "igreja_membro" },
 };
 
-type FloatingMenuKind = "cadastros" | "lancamentos" | "relatorios" | "departamentos" | null;
+type SidebarScope = "root" | "secretaria" | "financeiro";
+
+type FloatingMenuKind =
+  | "sec-cadastros"
+  | "sec-relatorios"
+  | "fin-cadastros"
+  | "fin-lancamentos"
+  | "fin-boletos"
+  | "fin-carnes"
+  | "fin-encerramento"
+  | "fin-relatorios"
+  | "departamentos"
+  | null;
 
 interface GridTileAction {
   key: string;
@@ -133,16 +249,6 @@ const SEC_SECTION_BY_TAB: Partial<Record<LegacyTabId, SecretariatSection>> = {
   "sec-agenda": "agenda",
 };
 
-const TR_SECTION_BY_TAB: Partial<Record<LegacyTabId, TreasurySection>> = {
-  "tr-extrato": "dashboard",
-  "tr-lancamento": "lancamento",
-  "tr-entradas": "entradas",
-  "tr-saidas": "saidas",
-  "tr-conferencia": "conferencia",
-  "tr-relatorios": "relatorios",
-  "tr-predefinicoes": "predefinicoes",
-};
-
 const SEC_TAB_BY_SECTION: Record<SecretariatSection, LegacyTabId> = {
   dashboard: "sec-dashboard",
   pessoas: "sec-pessoas",
@@ -151,15 +257,9 @@ const SEC_TAB_BY_SECTION: Record<SecretariatSection, LegacyTabId> = {
   agenda: "sec-agenda",
 };
 
-const TR_TAB_BY_SECTION: Record<TreasurySection, LegacyTabId> = {
-  dashboard: "tr-extrato",
-  lancamento: "tr-lancamento",
-  entradas: "tr-entradas",
-  saidas: "tr-saidas",
-  conferencia: "tr-conferencia",
-  relatorios: "tr-relatorios",
-  predefinicoes: "tr-predefinicoes",
-};
+const REPORT_NUMS_IN_ORDER: FinancialReportNumber[] = [
+  1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18,
+];
 
 export const ChurchLegacyShell = ({
   contract,
@@ -200,7 +300,14 @@ export const ChurchLegacyShell = ({
     return (tabId: LegacyTabId): boolean => {
       const meta = LEGACY_TAB_CATALOG[tabId];
       if (!enabledChurchModules.includes(meta.module)) return false;
-      if (tabId === "tr-lancamento" && treasuryLevel === "consulta") return false;
+      if (
+        (tabId === "tr-lancamento-simplificado" ||
+          tabId === "tr-lancamentos-unificados" ||
+          tabId === "tr-lancamentos-lote") &&
+        treasuryLevel === "consulta"
+      ) {
+        return false;
+      }
       if (tabId === "tr-predefinicoes" && treasuryLevel !== "admin") return false;
       return true;
     };
@@ -208,7 +315,11 @@ export const ChurchLegacyShell = ({
 
   const initialTabId = useMemo<LegacyTabId | null>(() => {
     if (hasSecretariat) return "sec-dashboard";
-    if (hasTreasury) return treasuryLevel !== "consulta" ? "tr-lancamento" : "tr-extrato";
+    if (hasTreasury) {
+      return treasuryLevel !== "consulta"
+        ? "tr-lancamento-simplificado"
+        : "tr-lancamentos-financeiros";
+    }
     if (hasEbd) return "ebd-portal";
     if (extraModules[0] === "igreja_cantina") return "extra-cantina";
     if (extraModules[0] === "igreja_livraria") return "extra-livraria";
@@ -217,35 +328,47 @@ export const ChurchLegacyShell = ({
     return null;
   }, [hasSecretariat, hasTreasury, hasEbd, extraModules, treasuryLevel]);
 
+  const [sidebarScope, setSidebarScope] = useState<SidebarScope>(() =>
+    hasTreasury && !hasSecretariat ? "financeiro" : hasSecretariat ? "secretaria" : "root"
+  );
   const [openTabs, setOpenTabs] = useState<LegacyTabId[]>(() =>
     initialTabId ? [initialTabId] : []
   );
   const [activeTabId, setActiveTabId] = useState<LegacyTabId | null>(initialTabId);
+  const [tabContextMenu, setTabContextMenu] = useState<{
+    tabId: LegacyTabId;
+    x: number;
+    y: number;
+  } | null>(null);
+
   const [mountedModules, setMountedModules] = useState<{
     sec: boolean;
-    tr: boolean;
+    trPredef: boolean;
     ebd: boolean;
     cantina: boolean;
     livraria: boolean;
     social: boolean;
     membro: boolean;
   }>(() => ({
-    sec: initialTabId?.startsWith("sec-") ?? false,
-    tr: initialTabId?.startsWith("tr-") ?? false,
+    sec: Boolean(
+      initialTabId &&
+        ["sec-dashboard", "sec-pessoas", "sec-igrejas", "sec-documentos", "sec-agenda"].includes(
+          initialTabId
+        )
+    ),
+    trPredef: initialTabId === "tr-predefinicoes",
     ebd: initialTabId === "ebd-portal",
     cantina: initialTabId === "extra-cantina",
     livraria: initialTabId === "extra-livraria",
     social: initialTabId === "extra-social",
     membro: initialTabId === "extra-membro",
   }));
-  const [lastSecSection, setLastSecSection] = useState<SecretariatSection>("dashboard");
-  const [lastTrSection, setLastTrSection] = useState<TreasurySection>(
-    treasuryLevel !== "consulta" ? "lancamento" : "dashboard"
-  );
 
+  const [lastSecSection, setLastSecSection] = useState<SecretariatSection>("dashboard");
   const [collapsed, setCollapsed] = useState(false);
   const [mobileOpen, setMobileOpen] = useState(false);
   const [floatingMenu, setFloatingMenu] = useState<FloatingMenuKind>(null);
+  const [activeModal, setActiveModal] = useState<TreasuryModalKind>(null);
   const [switcherOpen, setSwitcherOpen] = useState(false);
 
   const openOrFocusTab = useCallback(
@@ -255,39 +378,46 @@ export const ChurchLegacyShell = ({
       setActiveTabId(tabId);
       setFloatingMenu(null);
       setMobileOpen(false);
+      setTabContextMenu(null);
+
       setMountedModules((prev) => ({
-        sec: prev.sec || tabId.startsWith("sec-"),
-        tr: prev.tr || tabId.startsWith("tr-"),
+        sec:
+          prev.sec ||
+          Boolean(SEC_SECTION_BY_TAB[tabId]),
+        trPredef: prev.trPredef || tabId === "tr-predefinicoes",
         ebd: prev.ebd || tabId === "ebd-portal",
         cantina: prev.cantina || tabId === "extra-cantina",
         livraria: prev.livraria || tabId === "extra-livraria",
         social: prev.social || tabId === "extra-social",
         membro: prev.membro || tabId === "extra-membro",
       }));
+
       const secSec = SEC_SECTION_BY_TAB[tabId];
       if (secSec) setLastSecSection(secSec);
-      const trSec = TR_SECTION_BY_TAB[tabId];
-      if (trSec) setLastTrSection(trSec);
     },
     [isTabAllowed]
   );
 
   const closeTab = (tabId: LegacyTabId) => {
+    setTabContextMenu(null);
     setOpenTabs((prev) => {
       const idx = prev.indexOf(tabId);
       const next = prev.filter((t) => t !== tabId);
       if (activeTabId === tabId) {
         const fallback = next[idx] ?? next[idx - 1] ?? null;
         setActiveTabId(fallback);
-        if (fallback) {
-          const secSec = SEC_SECTION_BY_TAB[fallback];
-          if (secSec) setLastSecSection(secSec);
-          const trSec = TR_SECTION_BY_TAB[fallback];
-          if (trSec) setLastTrSection(trSec);
+        if (fallback && SEC_SECTION_BY_TAB[fallback]) {
+          setLastSecSection(SEC_SECTION_BY_TAB[fallback]!);
         }
       }
       return next;
     });
+  };
+
+  const openModalFromMenu = (kind: TreasuryModalKind) => {
+    setFloatingMenu(null);
+    setMobileOpen(false);
+    setActiveModal(kind);
   };
 
   const institutionHeader = (
@@ -323,284 +453,264 @@ export const ChurchLegacyShell = ({
           congregation: undefined,
         };
 
-  const sidebarModuleBadge = useMemo(() => {
-    if (!activeTabId) return hasTreasury ? "FINANCEIRO" : "SECRETARIA";
-    if (activeTabId.startsWith("tr-")) return "FINANCEIRO";
-    if (activeTabId.startsWith("sec-")) return "SECRETARIA";
-    if (activeTabId === "ebd-portal") return "EBD";
-    return "DEPARTAMENTOS";
-  }, [activeTabId, hasTreasury]);
+  // ==================== Floating Submenus (Idênticos ao Vídeo) ====================
 
-  const cadastrosTiles = useMemo<GridTileAction[]>(() => {
-    const tiles: GridTileAction[] = [];
-    if (hasSecretariat) {
-      tiles.push(
-        {
-          key: "sec-pessoas",
-          label: "Pessoas / Membros",
-          icon: <Users className="h-7 w-7 text-slate-700" />,
-          onClick: () => openOrFocusTab("sec-pessoas"),
-        },
-        {
-          key: "sec-igrejas",
-          label: "Igrejas / Congregações",
-          icon: <Building2 className="h-7 w-7 text-slate-700" />,
-          onClick: () => openOrFocusTab("sec-igrejas"),
-        },
-        {
-          key: "sec-documentos",
-          label: "Emissão de Documentos",
-          icon: <FileBadge2 className="h-7 w-7 text-slate-700" />,
-          onClick: () => openOrFocusTab("sec-documentos"),
-        },
-        {
-          key: "sec-agenda",
-          label: "Agenda Pastoral",
-          icon: <CalendarDays className="h-7 w-7 text-slate-700" />,
-          onClick: () => openOrFocusTab("sec-agenda"),
-        }
-      );
-    }
-    if (hasTreasury && treasuryLevel === "admin") {
-      tiles.push({
-        key: "tr-predefinicoes",
-        label: "Predefinições Cadastrais",
-        icon: <Settings2 className="h-7 w-7 text-slate-700" />,
-        onClick: () => openOrFocusTab("tr-predefinicoes"),
-      });
-    }
-    if (hasEbd) {
-      tiles.push({
-        key: "ebd-portal",
-        label: "Classes & Alunos EBD",
-        icon: <BookOpen className="h-7 w-7 text-slate-700" />,
-        onClick: () => openOrFocusTab("ebd-portal"),
-      });
-    }
-    if (canManageContract) {
-      tiles.push({
-        key: "ctr-users",
-        label: "Usuários & Logins",
-        icon: <UserCheck className="h-7 w-7 text-slate-700" />,
-        onClick: () => {
-          setFloatingMenu(null);
-          navigate(`${contract.entryPath}/users`);
-        },
-      });
-    }
-    return tiles;
-  }, [
-    hasSecretariat,
-    hasTreasury,
-    treasuryLevel,
-    hasEbd,
-    canManageContract,
-    contract.entryPath,
-    openOrFocusTab,
-    navigate,
-  ]);
+  const finCadastrosTiles: GridTileAction[] = [
+    {
+      key: "bancos",
+      label: "Bancos",
+      icon: <Landmark className="h-7 w-7 text-slate-700" />,
+      onClick: () => openModalFromMenu("bancos"),
+    },
+    {
+      key: "contas",
+      label: "Contas Correntes",
+      icon: <PiggyBank className="h-7 w-7 text-slate-700" />,
+      onClick: () => openOrFocusTab("tr-contas-correntes"),
+    },
+    {
+      key: "deptos",
+      label: "Departamentos",
+      icon: <Shield className="h-7 w-7 text-slate-700" />,
+      onClick: () => openModalFromMenu("departamentos"),
+    },
+    {
+      key: "plano",
+      label: "Plano de Contas",
+      icon: <Layers className="h-7 w-7 text-slate-700" />,
+      onClick: () => openOrFocusTab("tr-plano-contas"),
+    },
+    {
+      key: "tipos-doc",
+      label: "Tipo de Documento",
+      icon: <FileText className="h-7 w-7 text-slate-700" />,
+      onClick: () => openModalFromMenu("tipos-documento"),
+    },
+    ...(treasuryLevel === "admin"
+      ? [
+          {
+            key: "predef",
+            label: "Recibo Térmico / Cabeçalho",
+            icon: <Settings2 className="h-7 w-7 text-slate-700" />,
+            onClick: () => openOrFocusTab("tr-predefinicoes"),
+          },
+        ]
+      : []),
+  ];
 
-  const lancamentosTiles = useMemo<GridTileAction[]>(() => {
-    const tiles: GridTileAction[] = [];
-    if (hasTreasury) {
-      if (treasuryLevel !== "consulta") {
-        tiles.push({
-          key: "tr-lancamento",
-          label: "Lançamento Simplificado",
-          icon: <DollarSign className="h-7 w-7 text-slate-700" />,
-          onClick: () => openOrFocusTab("tr-lancamento"),
-        });
+  const finLancamentosTiles: GridTileAction[] = [
+    {
+      key: "tr-lancamentos-financeiros",
+      label: "Lançamentos Financeiros",
+      icon: <FileSpreadsheet className="h-7 w-7 text-slate-700" />,
+      onClick: () => openOrFocusTab("tr-lancamentos-financeiros"),
+    },
+    {
+      key: "tr-programacao-financeira",
+      label: "Programação Financeira",
+      icon: <CalendarDays className="h-7 w-7 text-slate-700" />,
+      onClick: () => openOrFocusTab("tr-programacao-financeira"),
+    },
+    ...(treasuryLevel !== "consulta"
+      ? [
+          {
+            key: "tr-lancamento-simplificado",
+            label: "Lançamento Simplificado",
+            icon: <DollarSign className="h-7 w-7 text-slate-700" />,
+            onClick: () => openOrFocusTab("tr-lancamento-simplificado"),
+          },
+          {
+            key: "tr-lancamentos-unificados",
+            label: "Lançamentos Unificados",
+            icon: <Filter className="h-7 w-7 text-slate-700" />,
+            onClick: () => openOrFocusTab("tr-lancamentos-unificados"),
+          },
+          {
+            key: "tr-lancamentos-lote",
+            label: "Lançamentos em Lote",
+            icon: <Layers className="h-7 w-7 text-slate-700" />,
+            onClick: () => openOrFocusTab("tr-lancamentos-lote"),
+          },
+        ]
+      : []),
+    {
+      key: "tr-repasse-congregacao",
+      label: "Repasse de Congregação",
+      icon: <Building2 className="h-7 w-7 text-slate-700" />,
+      onClick: () => openOrFocusTab("tr-repasse-congregacao"),
+    },
+  ];
+
+  const finBoletosTiles: GridTileAction[] = [
+    {
+      key: "tr-gerar-boletos",
+      label: "Gerar Boletos",
+      icon: <QrCode className="h-7 w-7 text-slate-700" />,
+      onClick: () => openOrFocusTab("tr-gerar-boletos"),
+    },
+    {
+      key: "tr-gerar-remessa",
+      label: "Gerar Remessa",
+      icon: <FileText className="h-7 w-7 text-slate-700" />,
+      onClick: () => openOrFocusTab("tr-gerar-remessa"),
+    },
+    {
+      key: "tr-conciliacao-bancaria",
+      label: "Conciliação Bancária",
+      icon: <Shuffle className="h-7 w-7 text-slate-700" />,
+      onClick: () => openOrFocusTab("tr-conciliacao-bancaria"),
+    },
+    {
+      key: "tr-imprimir-boletos",
+      label: "Imprimir Boletos",
+      icon: <Printer className="h-7 w-7 text-slate-700" />,
+      onClick: () => openOrFocusTab("tr-imprimir-boletos"),
+    },
+  ];
+
+  const finCarnesTiles: GridTileAction[] = [
+    {
+      key: "recebimento-carne",
+      label: "Recebimento de Carnê",
+      icon: <Ticket className="h-7 w-7 text-slate-700" />,
+      onClick: () => openModalFromMenu("recebimento-carne"),
+    },
+  ];
+
+  const finEncerramentoTiles: GridTileAction[] = [
+    {
+      key: "encerramento-financeiro",
+      label: "Encerramento Financeiro",
+      icon: <Archive className="h-7 w-7 text-slate-700" />,
+      onClick: () => openModalFromMenu("encerramento-financeiro"),
+    },
+    {
+      key: "estorno-fechamento",
+      label: "Estorno de Encerramento",
+      icon: <RotateCcw className="h-7 w-7 text-slate-700" />,
+      onClick: () => openModalFromMenu("estorno-fechamento"),
+    },
+  ];
+
+  const finReportLinks: ReportLinkAction[] = REPORT_NUMS_IN_ORDER.map((num) => ({
+    key: `rep-${num}`,
+    label: FINANCIAL_REPORT_TITLES[num].menuLabel,
+    onClick: () => {
+      if (num === 16) {
+        openModalFromMenu("contagem-ofertas");
+      } else {
+        openOrFocusTab(`tr-rel-${num}` as LegacyTabId);
       }
-      tiles.push(
-        {
-          key: "tr-entradas",
-          label: "Lançamentos Financeiros",
-          icon: <FileSpreadsheet className="h-7 w-7 text-slate-700" />,
-          onClick: () => openOrFocusTab("tr-entradas"),
-        },
-        {
-          key: "tr-saidas",
-          label: "Saídas & Pagamentos",
-          icon: <ArrowDownCircle className="h-7 w-7 text-slate-700" />,
-          onClick: () => openOrFocusTab("tr-saidas"),
-        },
-        {
-          key: "tr-conferencia",
-          label: "Conferência de Caixa",
-          icon: <UserCheck className="h-7 w-7 text-slate-700" />,
-          onClick: () => openOrFocusTab("tr-conferencia"),
-        },
-        {
-          key: "tr-extrato",
-          label: "Extrato Bancário",
-          icon: <Landmark className="h-7 w-7 text-slate-700" />,
-          onClick: () => openOrFocusTab("tr-extrato"),
-        },
-        {
-          key: "tr-relatorios",
-          label: "Repasse / Encerramento",
-          icon: <Archive className="h-7 w-7 text-slate-700" />,
-          onClick: () => openOrFocusTab("tr-relatorios"),
-        }
-      );
-    }
-    if (hasEbd) {
-      tiles.push({
-        key: "ebd-form",
-        label: "Lançar Chamada EBD",
-        icon: <ClipboardList className="h-7 w-7 text-slate-700" />,
-        onClick: () => {
-          setFloatingMenu(null);
-          navigate(`${contract.entryPath}/form`);
-        },
-      });
-    }
-    if (enabledChurchModules.includes("igreja_membro")) {
-      tiles.push({
-        key: "extra-membro",
-        label: "Dízimo Digital (PIX)",
-        icon: <Receipt className="h-7 w-7 text-slate-700" />,
-        onClick: () => openOrFocusTab("extra-membro"),
-      });
-    }
-    return tiles;
-  }, [
-    hasTreasury,
-    treasuryLevel,
-    hasEbd,
-    enabledChurchModules,
-    contract.entryPath,
-    openOrFocusTab,
-    navigate,
-  ]);
+    },
+  }));
 
-  const reportLinks = useMemo<ReportLinkAction[]>(() => {
-    const list: ReportLinkAction[] = [];
-    if (hasTreasury) {
-      list.push(
-        {
-          key: "r-livro",
-          label: "Livro de Lançamento Financeiro",
-          onClick: () => openOrFocusTab("tr-entradas"),
-        },
-        {
-          key: "r-extrato",
-          label: "Extrato de Conta Corrente",
-          onClick: () => openOrFocusTab("tr-extrato"),
-        },
-        {
-          key: "r-balancete",
-          label: "Balancete Analítico (Plano de Contas)",
-          onClick: () => openOrFocusTab("tr-relatorios"),
-        },
-        {
-          key: "r-especie",
-          label: "Resumo por Espécie (Dinheiro / PIX)",
-          onClick: () => openOrFocusTab("tr-relatorios"),
-        },
-        {
-          key: "r-repasse",
-          label: "Repasse / Movimento por Congregação",
-          onClick: () => openOrFocusTab("tr-relatorios"),
-        },
-        {
-          key: "r-caixa",
-          label: "Encerramento do Caixa (Imprimir)",
-          onClick: () => openOrFocusTab("tr-relatorios"),
-        },
-        {
-          key: "r-operador",
-          label: "Conferência por Responsável",
-          onClick: () => openOrFocusTab("tr-conferencia"),
-        },
-        {
-          key: "r-saidas",
-          label: "Relação de Saídas & Despesas",
-          onClick: () => openOrFocusTab("tr-saidas"),
-        }
-      );
-    }
-    if (hasSecretariat) {
-      list.push(
-        {
-          key: "r-aniv",
-          label: "Aniversariantes (Dia / Semana / Mês)",
-          onClick: () => openOrFocusTab("sec-dashboard"),
-        },
-        {
-          key: "r-faixa",
-          label: "Faixa Etária & Cargos Eclesiásticos",
-          onClick: () => openOrFocusTab("sec-dashboard"),
-        },
-        {
-          key: "r-prof",
-          label: "Top 10 Profissões Declaradas",
-          onClick: () => openOrFocusTab("sec-dashboard"),
-        },
-        {
-          key: "r-docs",
-          label: "Emissão de Cartas & Certificados",
-          onClick: () => openOrFocusTab("sec-documentos"),
-        }
-      );
-    }
-    if (hasEbd) {
-      list.push({
-        key: "r-ebd",
-        label: "Painel & Relatórios EBD",
-        onClick: () => openOrFocusTab("ebd-portal"),
-      });
-    }
-    return list;
-  }, [hasTreasury, hasSecretariat, hasEbd, openOrFocusTab]);
+  const secCadastrosTiles: GridTileAction[] = [
+    {
+      key: "sec-pessoas",
+      label: "Pessoas / Membros",
+      icon: <Users className="h-7 w-7 text-slate-700" />,
+      onClick: () => openOrFocusTab("sec-pessoas"),
+    },
+    {
+      key: "sec-igrejas",
+      label: "Igrejas / Congregações",
+      icon: <Building2 className="h-7 w-7 text-slate-700" />,
+      onClick: () => openOrFocusTab("sec-igrejas"),
+    },
+    {
+      key: "sec-documentos",
+      label: "Emissão de Documentos",
+      icon: <FileBadge2 className="h-7 w-7 text-slate-700" />,
+      onClick: () => openOrFocusTab("sec-documentos"),
+    },
+    {
+      key: "sec-agenda",
+      label: "Agenda Pastoral",
+      icon: <CalendarDays className="h-7 w-7 text-slate-700" />,
+      onClick: () => openOrFocusTab("sec-agenda"),
+    },
+  ];
 
-  const departmentTiles = useMemo<GridTileAction[]>(() => {
-    const tiles: GridTileAction[] = [];
-    if (enabledChurchModules.includes("igreja_cantina")) {
-      tiles.push({
-        key: "extra-cantina",
-        label: "Cantina & Eventos",
-        icon: <UtensilsCrossed className="h-7 w-7 text-slate-700" />,
-        onClick: () => openOrFocusTab("extra-cantina"),
-      });
-    }
-    if (enabledChurchModules.includes("igreja_livraria")) {
-      tiles.push({
-        key: "extra-livraria",
-        label: "Livraria & Materiais EBD",
-        icon: <BookOpen className="h-7 w-7 text-slate-700" />,
-        onClick: () => openOrFocusTab("extra-livraria"),
-      });
-    }
-    if (enabledChurchModules.includes("igreja_social")) {
-      tiles.push({
-        key: "extra-social",
-        label: "Ação Social & Cestas",
-        icon: <HandHeart className="h-7 w-7 text-slate-700" />,
-        onClick: () => openOrFocusTab("extra-social"),
-      });
-    }
-    if (enabledChurchModules.includes("igreja_membro")) {
-      tiles.push({
-        key: "extra-membro",
-        label: "Portal do Membro & PIX",
-        icon: <UserCheck className="h-7 w-7 text-slate-700" />,
-        onClick: () => openOrFocusTab("extra-membro"),
-      });
-    }
-    return tiles;
-  }, [enabledChurchModules, openOrFocusTab]);
+  const secReportLinks: ReportLinkAction[] = [
+    {
+      key: "sec-r-1",
+      label: "1 - Aniversariantes",
+      onClick: () => openOrFocusTab("sec-rel-aniversariantes"),
+    },
+    {
+      key: "sec-r-2",
+      label: "2 - Aniversariantes do Dia",
+      onClick: () => openOrFocusTab("sec-rel-aniv-dia"),
+    },
+    {
+      key: "sec-r-3",
+      label: "3 - Emissão de Cartas & Certificados",
+      onClick: () => openOrFocusTab("sec-documentos"),
+    },
+  ];
+
+  const departmentTiles: GridTileAction[] = [
+    ...(enabledChurchModules.includes("igreja_cantina")
+      ? [
+          {
+            key: "extra-cantina",
+            label: "Cantina & Eventos",
+            icon: <UtensilsCrossed className="h-7 w-7 text-slate-700" />,
+            onClick: () => openOrFocusTab("extra-cantina"),
+          },
+        ]
+      : []),
+    ...(enabledChurchModules.includes("igreja_livraria")
+      ? [
+          {
+            key: "extra-livraria",
+            label: "Livraria EBD",
+            icon: <BookOpen className="h-7 w-7 text-slate-700" />,
+            onClick: () => openOrFocusTab("extra-livraria"),
+          },
+        ]
+      : []),
+    ...(enabledChurchModules.includes("igreja_social")
+      ? [
+          {
+            key: "extra-social",
+            label: "Ação Social & Cestas",
+            icon: <HandHeart className="h-7 w-7 text-slate-700" />,
+            onClick: () => openOrFocusTab("extra-social"),
+          },
+        ]
+      : []),
+    ...(enabledChurchModules.includes("igreja_membro")
+      ? [
+          {
+            key: "extra-membro",
+            label: "Portal do Membro & PIX",
+            icon: <Smartphone className="h-7 w-7 text-slate-700" />,
+            onClick: () => openOrFocusTab("extra-membro"),
+          },
+        ]
+      : []),
+  ];
 
   const activeSecSection: SecretariatSection =
     (activeTabId ? SEC_SECTION_BY_TAB[activeTabId] : undefined) ?? lastSecSection;
-  const activeTreasurySection: TreasurySection =
-    (activeTabId ? TR_SECTION_BY_TAB[activeTabId] : undefined) ?? lastTrSection;
 
-  const isSecVisible = Boolean(activeTabId?.startsWith("sec-"));
-  const isTrVisible = Boolean(activeTabId?.startsWith("tr-"));
+  const isSecCrudVisible = Boolean(
+    activeTabId && SEC_SECTION_BY_TAB[activeTabId]
+  );
+
+  const sidebarTitle =
+    sidebarScope === "financeiro"
+      ? "FINANCEIRO"
+      : sidebarScope === "secretaria"
+      ? "SECRETARIA"
+      : "MENU INICIAL";
 
   return (
-    <div className="min-h-screen flex bg-[#eef2f6] text-slate-900">
+    <div
+      className="min-h-screen flex bg-[#eef2f6] text-slate-900"
+      onClick={() => tabContextMenu && setTabContextMenu(null)}
+    >
       {mobileOpen && (
         <div
           className="fixed inset-0 bg-black/45 z-40 lg:hidden"
@@ -608,7 +718,7 @@ export const ChurchLegacyShell = ({
         />
       )}
 
-      {/* Sidebar Vertical Esquerda (Estilo Membros Web) */}
+      {/* Sidebar Vertical Esquerda em 2 Níveis (Idêntica ao Vídeo Membros Web) */}
       <aside
         className={`fixed lg:static inset-y-0 left-0 z-50 flex flex-col bg-[#22282e] text-slate-200 transition-all duration-200 shrink-0 border-r border-slate-700/60 ${
           collapsed ? "w-14" : "w-52"
@@ -616,8 +726,14 @@ export const ChurchLegacyShell = ({
       >
         <div className="h-14 px-3 flex items-center justify-between bg-[#1b2228] border-b border-slate-700/60">
           {!collapsed && (
-            <span className="font-bold tracking-wider text-xs text-white truncate">
-              {sidebarModuleBadge}
+            <span
+              className={`font-bold tracking-wider text-xs truncate ${
+                sidebarScope === "financeiro" || sidebarScope === "secretaria"
+                  ? "text-rose-400"
+                  : "text-white"
+              }`}
+            >
+              {sidebarTitle}
             </span>
           )}
           <Button
@@ -632,174 +748,235 @@ export const ChurchLegacyShell = ({
         </div>
 
         <nav className="flex-1 py-2 px-1.5 space-y-0.5 overflow-y-auto text-[13px]">
-          <button
-            type="button"
-            title={collapsed ? "Menu Inicial" : undefined}
-            onClick={() => {
-              if (initialTabId) openOrFocusTab(initialTabId);
-              setMobileOpen(false);
-            }}
-            className={`w-full flex items-center gap-2.5 px-2.5 py-2 rounded transition-colors text-left ${
-              activeTabId === initialTabId
-                ? "bg-[#32465a] text-white font-medium"
-                : "text-slate-300 hover:bg-white/10 hover:text-white"
-            }`}
-          >
-            <Home className="h-4 w-4 shrink-0" />
-            {!collapsed && <span className="truncate">Menu Inicial</span>}
-          </button>
+          {sidebarScope === "root" && (
+            <>
+              {hasSecretariat && (
+                <button
+                  type="button"
+                  onClick={() => {
+                    setSidebarScope("secretaria");
+                    setMobileOpen(false);
+                  }}
+                  className="w-full flex items-center gap-2.5 px-2.5 py-2 rounded text-slate-300 hover:bg-white/10 hover:text-white transition-colors text-left"
+                >
+                  <Building2 className="h-4 w-4 shrink-0 text-amber-300" />
+                  {!collapsed && <span className="truncate">Secretaria</span>}
+                </button>
+              )}
 
-          {cadastrosTiles.length > 0 && (
-            <button
-              type="button"
-              title={collapsed ? "Cadastros" : undefined}
-              onClick={() => {
-                setFloatingMenu("cadastros");
-                setMobileOpen(false);
-              }}
-              className={`w-full flex items-center gap-2.5 px-2.5 py-2 rounded transition-colors text-left ${
-                floatingMenu === "cadastros"
-                  ? "bg-[#32465a] text-white font-medium"
-                  : "text-slate-300 hover:bg-white/10 hover:text-white"
-              }`}
-            >
-              <FolderKanban className="h-4 w-4 shrink-0" />
-              {!collapsed && <span className="truncate">Cadastros</span>}
-            </button>
+              {hasTreasury && (
+                <button
+                  type="button"
+                  onClick={() => {
+                    setSidebarScope("financeiro");
+                    setMobileOpen(false);
+                  }}
+                  className="w-full flex items-center gap-2.5 px-2.5 py-2 rounded text-slate-300 hover:bg-white/10 hover:text-white transition-colors text-left"
+                >
+                  <DollarSign className="h-4 w-4 shrink-0 text-emerald-400" />
+                  {!collapsed && <span className="truncate">Financeiro</span>}
+                </button>
+              )}
+
+              {enabledChurchModules.includes("igreja_membro") && (
+                <button
+                  type="button"
+                  onClick={() => openOrFocusTab("extra-membro")}
+                  className="w-full flex items-center gap-2.5 px-2.5 py-2 rounded text-slate-300 hover:bg-white/10 hover:text-white transition-colors text-left"
+                >
+                  <Smartphone className="h-4 w-4 shrink-0 text-cyan-300" />
+                  {!collapsed && <span className="truncate">APP / Portal Membro</span>}
+                </button>
+              )}
+
+              {hasEbd && (
+                <button
+                  type="button"
+                  onClick={() => openOrFocusTab("ebd-portal")}
+                  className="w-full flex items-center gap-2.5 px-2.5 py-2 rounded text-slate-300 hover:bg-white/10 hover:text-white transition-colors text-left"
+                >
+                  <BookOpen className="h-4 w-4 shrink-0 text-sky-300" />
+                  {!collapsed && <span className="truncate">Escola Bíblica</span>}
+                </button>
+              )}
+
+              {departmentTiles.length > 0 && (
+                <button
+                  type="button"
+                  onClick={() => {
+                    setFloatingMenu("departamentos");
+                    setMobileOpen(false);
+                  }}
+                  className="w-full flex items-center gap-2.5 px-2.5 py-2 rounded text-slate-300 hover:bg-white/10 hover:text-white transition-colors text-left"
+                >
+                  <LayoutDashboard className="h-4 w-4 shrink-0" />
+                  {!collapsed && <span className="truncate">Departamentos</span>}
+                </button>
+              )}
+
+              {canManageContract && (
+                <div className="pt-2 mt-2 border-t border-slate-700/60 space-y-0.5">
+                  <button
+                    type="button"
+                    onClick={() => navigate(`${contract.entryPath}/users`)}
+                    className="w-full flex items-center gap-2.5 px-2.5 py-2 rounded text-slate-300 hover:bg-white/10 hover:text-white transition-colors text-left"
+                  >
+                    <Users className="h-4 w-4 shrink-0" />
+                    {!collapsed && <span className="truncate">Ferramentas / Usuários</span>}
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => navigate(`${contract.entryPath}/settings`)}
+                    className="w-full flex items-center gap-2.5 px-2.5 py-2 rounded text-slate-300 hover:bg-white/10 hover:text-white transition-colors text-left"
+                  >
+                    <Settings2 className="h-4 w-4 shrink-0" />
+                    {!collapsed && <span className="truncate">Configurações</span>}
+                  </button>
+                </div>
+              )}
+            </>
           )}
 
-          {lancamentosTiles.length > 0 && (
-            <button
-              type="button"
-              title={collapsed ? "Lançamentos" : undefined}
-              onClick={() => {
-                setFloatingMenu("lancamentos");
-                setMobileOpen(false);
-              }}
-              className={`w-full flex items-center gap-2.5 px-2.5 py-2 rounded transition-colors text-left ${
-                floatingMenu === "lancamentos" || activeTabId === "tr-lancamento"
-                  ? "bg-[#32465a] text-white font-medium"
-                  : "text-slate-300 hover:bg-white/10 hover:text-white"
-              }`}
-            >
-              <Wallet className="h-4 w-4 shrink-0" />
-              {!collapsed && <span className="truncate">Lançamentos</span>}
-            </button>
-          )}
-
-          {hasTreasury && (
-            <button
-              type="button"
-              title={collapsed ? "Extrato Bancário" : undefined}
-              onClick={() => openOrFocusTab("tr-extrato")}
-              className={`w-full flex items-center gap-2.5 px-2.5 py-2 rounded transition-colors text-left ${
-                activeTabId === "tr-extrato"
-                  ? "bg-[#32465a] text-white font-medium"
-                  : "text-slate-300 hover:bg-white/10 hover:text-white"
-              }`}
-            >
-              <Landmark className="h-4 w-4 shrink-0" />
-              {!collapsed && <span className="truncate">Extrato Bancário</span>}
-            </button>
-          )}
-
-          {hasSecretariat && (
-            <button
-              type="button"
-              title={collapsed ? "Documentos" : undefined}
-              onClick={() => openOrFocusTab("sec-documentos")}
-              className={`w-full flex items-center gap-2.5 px-2.5 py-2 rounded transition-colors text-left ${
-                activeTabId === "sec-documentos"
-                  ? "bg-[#32465a] text-white font-medium"
-                  : "text-slate-300 hover:bg-white/10 hover:text-white"
-              }`}
-            >
-              <FileBadge2 className="h-4 w-4 shrink-0" />
-              {!collapsed && <span className="truncate">Documentos</span>}
-            </button>
-          )}
-
-          {departmentTiles.length > 0 && (
-            <button
-              type="button"
-              title={collapsed ? "Departamentos Extras" : undefined}
-              onClick={() => {
-                setFloatingMenu("departamentos");
-                setMobileOpen(false);
-              }}
-              className={`w-full flex items-center gap-2.5 px-2.5 py-2 rounded transition-colors text-left ${
-                floatingMenu === "departamentos"
-                  ? "bg-[#32465a] text-white font-medium"
-                  : "text-slate-300 hover:bg-white/10 hover:text-white"
-              }`}
-            >
-              <LayoutDashboard className="h-4 w-4 shrink-0" />
-              {!collapsed && <span className="truncate">Departamentos</span>}
-            </button>
-          )}
-
-          {hasTreasury && (
-            <button
-              type="button"
-              title={collapsed ? "Encerramento do Caixa" : undefined}
-              onClick={() => openOrFocusTab("tr-relatorios")}
-              className={`w-full flex items-center gap-2.5 px-2.5 py-2 rounded transition-colors text-left ${
-                activeTabId === "tr-relatorios"
-                  ? "bg-[#32465a] text-white font-medium"
-                  : "text-slate-300 hover:bg-white/10 hover:text-white"
-              }`}
-            >
-              <Archive className="h-4 w-4 shrink-0" />
-              {!collapsed && <span className="truncate">Encerramento do Caixa</span>}
-            </button>
-          )}
-
-          {reportLinks.length > 0 && (
-            <button
-              type="button"
-              title={collapsed ? "Relatórios" : undefined}
-              onClick={() => {
-                setFloatingMenu("relatorios");
-                setMobileOpen(false);
-              }}
-              className={`w-full flex items-center gap-2.5 px-2.5 py-2 rounded transition-colors text-left ${
-                floatingMenu === "relatorios"
-                  ? "bg-[#32465a] text-white font-medium"
-                  : "text-slate-300 hover:bg-white/10 hover:text-white"
-              }`}
-            >
-              <Printer className="h-4 w-4 shrink-0" />
-              {!collapsed && <span className="truncate">Relatórios</span>}
-            </button>
-          )}
-
-          {canManageContract && (
-            <div className="pt-2 mt-2 border-t border-slate-700/60 space-y-0.5">
+          {sidebarScope === "secretaria" && (
+            <>
               <button
                 type="button"
-                title={collapsed ? "Usuários do Contrato" : undefined}
-                onClick={() => {
-                  navigate(`${contract.entryPath}/users`);
-                  setMobileOpen(false);
-                }}
+                onClick={() => setSidebarScope("root")}
                 className="w-full flex items-center gap-2.5 px-2.5 py-2 rounded text-slate-300 hover:bg-white/10 hover:text-white transition-colors text-left"
               >
-                <Users className="h-4 w-4 shrink-0" />
-                {!collapsed && <span className="truncate">Usuários</span>}
+                <Home className="h-4 w-4 shrink-0" />
+                {!collapsed && <span className="truncate">Menu Inicial</span>}
               </button>
               <button
                 type="button"
-                title={collapsed ? "Configurações" : undefined}
-                onClick={() => {
-                  navigate(`${contract.entryPath}/settings`);
-                  setMobileOpen(false);
-                }}
+                onClick={() => openOrFocusTab("sec-dashboard")}
+                className={`w-full flex items-center gap-2.5 px-2.5 py-2 rounded transition-colors text-left ${
+                  activeTabId === "sec-dashboard"
+                    ? "bg-[#32465a] text-white font-medium"
+                    : "text-slate-300 hover:bg-white/10 hover:text-white"
+                }`}
+              >
+                <LayoutDashboard className="h-4 w-4 shrink-0" />
+                {!collapsed && <span className="truncate">Dashboard</span>}
+              </button>
+              <button
+                type="button"
+                onClick={() => setFloatingMenu("sec-cadastros")}
+                className={`w-full flex items-center gap-2.5 px-2.5 py-2 rounded transition-colors text-left ${
+                  floatingMenu === "sec-cadastros"
+                    ? "bg-[#32465a] text-white font-medium"
+                    : "text-slate-300 hover:bg-white/10 hover:text-white"
+                }`}
+              >
+                <FolderKanban className="h-4 w-4 shrink-0" />
+                {!collapsed && <span className="truncate">Cadastros</span>}
+              </button>
+              <button
+                type="button"
+                onClick={() => setFloatingMenu("sec-relatorios")}
+                className={`w-full flex items-center gap-2.5 px-2.5 py-2 rounded transition-colors text-left ${
+                  floatingMenu === "sec-relatorios"
+                    ? "bg-[#32465a] text-white font-medium"
+                    : "text-slate-300 hover:bg-white/10 hover:text-white"
+                }`}
+              >
+                <Printer className="h-4 w-4 shrink-0" />
+                {!collapsed && <span className="truncate">Relatórios</span>}
+              </button>
+            </>
+          )}
+
+          {sidebarScope === "financeiro" && (
+            <>
+              <button
+                type="button"
+                onClick={() => setSidebarScope("root")}
                 className="w-full flex items-center gap-2.5 px-2.5 py-2 rounded text-slate-300 hover:bg-white/10 hover:text-white transition-colors text-left"
               >
-                <Building2 className="h-4 w-4 shrink-0" />
-                {!collapsed && <span className="truncate">Configurações</span>}
+                <Home className="h-4 w-4 shrink-0" />
+                {!collapsed && <span className="truncate">Menu Inicial</span>}
               </button>
-            </div>
+              <button
+                type="button"
+                onClick={() => setFloatingMenu("fin-cadastros")}
+                className={`w-full flex items-center gap-2.5 px-2.5 py-2 rounded transition-colors text-left ${
+                  floatingMenu === "fin-cadastros"
+                    ? "bg-[#32465a] text-white font-medium"
+                    : "text-slate-300 hover:bg-white/10 hover:text-white"
+                }`}
+              >
+                <FolderKanban className="h-4 w-4 shrink-0" />
+                {!collapsed && <span className="truncate">Cadastros</span>}
+              </button>
+              <button
+                type="button"
+                onClick={() => setFloatingMenu("fin-lancamentos")}
+                className={`w-full flex items-center gap-2.5 px-2.5 py-2 rounded transition-colors text-left ${
+                  floatingMenu === "fin-lancamentos"
+                    ? "bg-[#32465a] text-white font-medium"
+                    : "text-slate-300 hover:bg-white/10 hover:text-white"
+                }`}
+              >
+                <Wallet className="h-4 w-4 shrink-0" />
+                {!collapsed && <span className="truncate">Lançamentos</span>}
+              </button>
+              <button
+                type="button"
+                onClick={() => openModalFromMenu("extrato-bancario")}
+                className="w-full flex items-center gap-2.5 px-2.5 py-2 rounded text-slate-300 hover:bg-white/10 hover:text-white transition-colors text-left"
+              >
+                <Landmark className="h-4 w-4 shrink-0" />
+                {!collapsed && <span className="truncate">Extrato Bancário</span>}
+              </button>
+              <button
+                type="button"
+                onClick={() => setFloatingMenu("fin-boletos")}
+                className={`w-full flex items-center gap-2.5 px-2.5 py-2 rounded transition-colors text-left ${
+                  floatingMenu === "fin-boletos"
+                    ? "bg-[#32465a] text-white font-medium"
+                    : "text-slate-300 hover:bg-white/10 hover:text-white"
+                }`}
+              >
+                <Barcode className="h-4 w-4 shrink-0" />
+                {!collapsed && <span className="truncate">Boletos</span>}
+              </button>
+              <button
+                type="button"
+                onClick={() => setFloatingMenu("fin-carnes")}
+                className={`w-full flex items-center gap-2.5 px-2.5 py-2 rounded transition-colors text-left ${
+                  floatingMenu === "fin-carnes"
+                    ? "bg-[#32465a] text-white font-medium"
+                    : "text-slate-300 hover:bg-white/10 hover:text-white"
+                }`}
+              >
+                <Ticket className="h-4 w-4 shrink-0" />
+                {!collapsed && <span className="truncate">Carnês</span>}
+              </button>
+              <button
+                type="button"
+                onClick={() => setFloatingMenu("fin-encerramento")}
+                className={`w-full flex items-center gap-2.5 px-2.5 py-2 rounded transition-colors text-left ${
+                  floatingMenu === "fin-encerramento"
+                    ? "bg-[#32465a] text-white font-medium"
+                    : "text-slate-300 hover:bg-white/10 hover:text-white"
+                }`}
+              >
+                <Archive className="h-4 w-4 shrink-0" />
+                {!collapsed && <span className="truncate">Encerramento do Caixa</span>}
+              </button>
+              <button
+                type="button"
+                onClick={() => setFloatingMenu("fin-relatorios")}
+                className={`w-full flex items-center gap-2.5 px-2.5 py-2 rounded transition-colors text-left ${
+                  floatingMenu === "fin-relatorios"
+                    ? "bg-[#32465a] text-white font-medium"
+                    : "text-slate-300 hover:bg-white/10 hover:text-white"
+                }`}
+              >
+                <Printer className="h-4 w-4 shrink-0" />
+                {!collapsed && <span className="truncate">Relatórios</span>}
+              </button>
+            </>
           )}
         </nav>
 
@@ -842,7 +1019,6 @@ export const ChurchLegacyShell = ({
           </div>
 
           <div className="flex items-center gap-1.5 sm:gap-2 shrink-0">
-            {/* Alternador visível direto na barra superior */}
             <div
               className="inline-flex items-center rounded-md bg-black/25 p-0.5 border border-white/15 text-[11px]"
               role="group"
@@ -886,7 +1062,7 @@ export const ChurchLegacyShell = ({
               <PopoverContent align="end" className="w-72 text-sm">
                 <div className="font-semibold mb-1">Modo Legado ativo</div>
                 <p className="text-xs text-muted-foreground">
-                  As telas que você abrir ficam fixadas na barra de abas no topo preservando o que já foi digitado. Alterne para &ldquo;Modo Moderno&rdquo; a qualquer momento sem perder seus dados.
+                  Use <strong>Menu Inicial</strong> à esquerda para alternar entre Secretaria e Financeiro mantendo suas abas abertas preservadas no topo.
                 </p>
               </PopoverContent>
             </Popover>
@@ -904,34 +1080,36 @@ export const ChurchLegacyShell = ({
               </PopoverTrigger>
               <PopoverContent align="end" className="w-72 p-2.5 space-y-1.5 text-xs">
                 <div className="font-semibold text-muted-foreground uppercase text-[10px] px-1">
-                  Atalhos Rápidos
+                  Acesso Rápido
                 </div>
-                {cadastrosTiles.slice(0, 4).map((t) => (
+                {hasSecretariat && (
                   <button
-                    key={t.key}
                     type="button"
                     onClick={() => {
-                      t.onClick();
+                      setSidebarScope("secretaria");
+                      openOrFocusTab("sec-dashboard");
                       setSwitcherOpen(false);
                     }}
-                    className="w-full text-left px-2 py-1.5 rounded hover:bg-muted flex items-center justify-between"
+                    className="w-full text-left px-2 py-1.5 rounded hover:bg-muted"
                   >
-                    <span>{t.label}</span>
+                    Dashboard Secretaria
                   </button>
-                ))}
-                {lancamentosTiles.slice(0, 4).map((t) => (
-                  <button
-                    key={t.key}
-                    type="button"
-                    onClick={() => {
-                      t.onClick();
-                      setSwitcherOpen(false);
-                    }}
-                    className="w-full text-left px-2 py-1.5 rounded hover:bg-muted flex items-center justify-between"
-                  >
-                    <span>{t.label}</span>
-                  </button>
-                ))}
+                )}
+                {hasTreasury &&
+                  finLancamentosTiles.map((t) => (
+                    <button
+                      key={t.key}
+                      type="button"
+                      onClick={() => {
+                        setSidebarScope("financeiro");
+                        t.onClick();
+                        setSwitcherOpen(false);
+                      }}
+                      className="w-full text-left px-2 py-1.5 rounded hover:bg-muted"
+                    >
+                      {t.label}
+                    </button>
+                  ))}
               </PopoverContent>
             </Popover>
 
@@ -1013,8 +1191,8 @@ export const ChurchLegacyShell = ({
           </div>
         </header>
 
-        {/* Barra Horizontal de Abas MDI (Estilo Membros Web) */}
-        <div className="bg-[#dde3ea] border-b border-slate-300 px-2 pt-1.5 flex items-end gap-1 overflow-x-auto min-h-[38px]">
+        {/* Barra Horizontal de Abas MDI Multi-Linha (quebra automática como no vídeo) */}
+        <div className="bg-[#dde3ea] border-b border-slate-300 px-2 pt-1.5 pb-1 flex flex-wrap items-end gap-1 min-h-[38px]">
           {openTabs.length === 0 ? (
             <div className="text-xs text-slate-600 px-2 py-1">
               Nenhuma aba aberta — escolha uma opção no menu à esquerda
@@ -1026,10 +1204,15 @@ export const ChurchLegacyShell = ({
               return (
                 <div
                   key={tabId}
-                  className={`group inline-flex items-center gap-2 rounded-t border border-b-0 px-3 py-1.5 text-xs select-none shrink-0 transition-colors ${
+                  onContextMenu={(e) => {
+                    e.preventDefault();
+                    e.stopPropagation();
+                    setTabContextMenu({ tabId, x: e.clientX, y: e.clientY });
+                  }}
+                  className={`group inline-flex items-center gap-1.5 rounded-t border px-2.5 py-1 text-xs select-none shrink-0 transition-colors ${
                     isActive
-                      ? "bg-[#eef2f6] text-slate-900 font-semibold border-slate-300 shadow-[0_-1px_0_#32465a_inset]"
-                      : "bg-[#cfd7e1] text-slate-700 hover:bg-[#e1e6ed] border-slate-300/80"
+                      ? "bg-[#eef2f6] text-slate-900 font-semibold border-slate-400 shadow-[0_-2px_0_#32465a_inset]"
+                      : "bg-[#cfd7e1] text-slate-700 hover:bg-[#e1e6ed] border-slate-300"
                   }`}
                 >
                   <button
@@ -1045,14 +1228,14 @@ export const ChurchLegacyShell = ({
                       e.stopPropagation();
                       closeTab(tabId);
                     }}
-                    title={`Fechar ${meta.title}`}
+                    title="Fechar"
                     className={`rounded-full p-0.5 transition-colors ${
                       isActive
-                        ? "text-rose-700 hover:bg-rose-100"
+                        ? "bg-rose-600 text-white hover:bg-rose-700"
                         : "text-slate-500 hover:text-rose-700 hover:bg-slate-200"
                     }`}
                   >
-                    <X className="h-3 w-3" />
+                    <X className="h-2.5 w-2.5" />
                   </button>
                 </div>
               );
@@ -1060,145 +1243,283 @@ export const ChurchLegacyShell = ({
           )}
         </div>
 
-        {/* Área de Conteúdo MDI Keep-Alive */}
-        <main className="flex-1 overflow-auto bg-[#eef2f6]">
-          {activeTabId === null && (
-            <div className="p-6 max-w-4xl mx-auto space-y-4">
-              <div className="rounded-lg border border-slate-300 bg-white p-6 space-y-4 shadow-sm">
-                <div>
-                  <h2 className="text-base font-bold text-slate-800">
-                    Área de Trabalho — {contract.clientName}
-                  </h2>
-                  <p className="text-xs text-slate-500">
-                    Clique em qualquer atalho abaixo ou use o menu lateral esquerdo para abrir abas.
-                  </p>
-                </div>
-                <div className="flex flex-wrap gap-2">
-                  {hasSecretariat && (
-                    <Button
-                      size="sm"
-                      onClick={() => openOrFocusTab("sec-dashboard")}
-                    >
-                      Abrir Dashboard Secretaria
-                    </Button>
-                  )}
-                  {hasTreasury && treasuryLevel !== "consulta" && (
-                    <Button
-                      size="sm"
-                      variant="outline"
-                      onClick={() => openOrFocusTab("tr-lancamento")}
-                    >
-                      Abrir Lançamento Simplificado
-                    </Button>
-                  )}
-                  {hasTreasury && (
-                    <Button
-                      size="sm"
-                      variant="outline"
-                      onClick={() => openOrFocusTab("tr-relatorios")}
-                    >
-                      Encerramento do Caixa / Balancete
-                    </Button>
-                  )}
-                  {hasEbd && (
-                    <Button
-                      size="sm"
-                      variant="outline"
-                      onClick={() => openOrFocusTab("ebd-portal")}
-                    >
-                      Portal EBD
-                    </Button>
-                  )}
+        {/* Área de Conteúdo MDI */}
+        <ChurchTreasuryProvider
+          contractId={contract.id}
+          clientName={contract.clientName}
+          moduleLevel={treasuryLevel}
+        >
+          <main className="flex-1 overflow-auto bg-[#eef2f6]">
+            {activeTabId === null && (
+              <div className="p-6 max-w-4xl mx-auto space-y-4">
+                <div className="rounded-lg border border-slate-300 bg-white p-6 space-y-4 shadow-sm">
+                  <div>
+                    <h2 className="text-base font-bold text-slate-800">
+                      Área de Trabalho — {contract.clientName}
+                    </h2>
+                    <p className="text-xs text-slate-500">
+                      Clique em qualquer atalho abaixo ou use o menu lateral esquerdo para abrir abas.
+                    </p>
+                  </div>
+                  <div className="flex flex-wrap gap-2">
+                    {hasSecretariat && (
+                      <Button size="sm" onClick={() => openOrFocusTab("sec-dashboard")}>
+                        Abrir Dashboard Secretaria
+                      </Button>
+                    )}
+                    {hasTreasury && treasuryLevel !== "consulta" && (
+                      <Button
+                        size="sm"
+                        variant="outline"
+                        onClick={() => openOrFocusTab("tr-lancamento-simplificado")}
+                      >
+                        Abrir Lançamento Simplificado
+                      </Button>
+                    )}
+                    {hasTreasury && (
+                      <Button
+                        size="sm"
+                        variant="outline"
+                        onClick={() => openOrFocusTab("tr-lancamentos-financeiros")}
+                      >
+                        Abrir Lançamentos Financeiros
+                      </Button>
+                    )}
+                    {hasEbd && (
+                      <Button size="sm" variant="outline" onClick={() => openOrFocusTab("ebd-portal")}>
+                        Portal EBD
+                      </Button>
+                    )}
+                  </div>
                 </div>
               </div>
-            </div>
-          )}
+            )}
 
-          {mountedModules.sec && hasSecretariat && (
-            <div className={isSecVisible ? "block" : "hidden"}>
-              <ChurchSecretariatPreview
-                embedded
-                contractId={contract.id}
-                clientName={contract.clientName}
-                activeSection={activeSecSection}
-                onChangeSection={(sec) => {
-                  setLastSecSection(sec);
-                  openOrFocusTab(SEC_TAB_BY_SECTION[sec]);
-                }}
-                moduleLevel={secretariatLevel}
-              />
-            </div>
-          )}
+            {/* Secretaria CRUD + Dashboard */}
+            {mountedModules.sec && hasSecretariat && (
+              <div className={isSecCrudVisible ? "block" : "hidden"}>
+                <ChurchSecretariatPreview
+                  embedded
+                  contractId={contract.id}
+                  clientName={contract.clientName}
+                  activeSection={activeSecSection}
+                  onChangeSection={(sec) => {
+                    setLastSecSection(sec);
+                    openOrFocusTab(SEC_TAB_BY_SECTION[sec]);
+                  }}
+                  moduleLevel={secretariatLevel}
+                />
+              </div>
+            )}
 
-          {mountedModules.tr && hasTreasury && (
-            <div className={isTrVisible ? "block" : "hidden"}>
-              <ChurchTreasuryPreview
-                embedded
-                hideQuickForm={
-                  activeTabId === "tr-extrato" ||
-                  activeTabId === "tr-entradas" ||
-                  activeTabId === "tr-saidas"
-                }
-                hideListInLaunch={activeTabId === "tr-lancamento"}
-                contractId={contract.id}
-                clientName={contract.clientName}
-                activeSection={activeTreasurySection}
-                onChangeSection={(sec) => {
-                  setLastTrSection(sec);
-                  openOrFocusTab(TR_TAB_BY_SECTION[sec]);
-                }}
-                moduleLevel={treasuryLevel}
-              />
-            </div>
-          )}
+            {/* Secretaria Relatórios */}
+            {openTabs.includes("sec-rel-aniversariantes") && (
+              <div className={activeTabId === "sec-rel-aniversariantes" ? "block" : "hidden"}>
+                <BirthdaysFilterReportTab onCloseTab={() => closeTab("sec-rel-aniversariantes")} />
+              </div>
+            )}
+            {openTabs.includes("sec-rel-aniv-dia") && (
+              <div className={activeTabId === "sec-rel-aniv-dia" ? "block" : "hidden"}>
+                <BirthdaysOfDayTab />
+              </div>
+            )}
 
-          {mountedModules.ebd && hasEbd && (
-            <div className={activeTabId === "ebd-portal" ? "block" : "hidden"}>
-              <EbdPortal
-                contract={contract}
-                overrides={overrides}
-                basePath={contract.entryPath}
-              />
-            </div>
-          )}
+            {/* Financeiro Cadastros */}
+            {openTabs.includes("tr-contas-correntes") && (
+              <div className={activeTabId === "tr-contas-correntes" ? "block" : "hidden"}>
+                <CheckingAccountsTab
+                  onCloseTab={() => closeTab("tr-contas-correntes")}
+                  onOpenBanksModal={() => setActiveModal("bancos")}
+                />
+              </div>
+            )}
+            {openTabs.includes("tr-plano-contas") && (
+              <div className={activeTabId === "tr-plano-contas" ? "block" : "hidden"}>
+                <ChartOfAccountsTab onCloseTab={() => closeTab("tr-plano-contas")} />
+              </div>
+            )}
+            {mountedModules.trPredef && hasTreasury && (
+              <div className={activeTabId === "tr-predefinicoes" ? "block" : "hidden"}>
+                <ChurchTreasuryPreview
+                  embedded
+                  contractId={contract.id}
+                  clientName={contract.clientName}
+                  activeSection="predefinicoes"
+                  onChangeSection={() => openOrFocusTab("tr-lancamento-simplificado")}
+                  moduleLevel={treasuryLevel}
+                />
+              </div>
+            )}
 
-          {mountedModules.cantina && enabledChurchModules.includes("igreja_cantina") && (
-            <div className={activeTabId === "extra-cantina" ? "block" : "hidden"}>
-              <ChurchCantinaContractView
-                contractId={contract.id}
-                moduleLevel={effectiveLevels?.igreja_cantina}
-              />
-            </div>
-          )}
+            {/* Financeiro Lançamentos (6 Telas) */}
+            {openTabs.includes("tr-lancamentos-financeiros") && (
+              <div className={activeTabId === "tr-lancamentos-financeiros" ? "block" : "hidden"}>
+                <FinancialLedgerTab />
+              </div>
+            )}
+            {openTabs.includes("tr-programacao-financeira") && (
+              <div className={activeTabId === "tr-programacao-financeira" ? "block" : "hidden"}>
+                <FinancialScheduleTab />
+              </div>
+            )}
+            {openTabs.includes("tr-lancamento-simplificado") && (
+              <div className={activeTabId === "tr-lancamento-simplificado" ? "block" : "hidden"}>
+                <SimplifiedLaunchTab onCloseTab={() => closeTab("tr-lancamento-simplificado")} />
+              </div>
+            )}
+            {openTabs.includes("tr-lancamentos-unificados") && (
+              <div className={activeTabId === "tr-lancamentos-unificados" ? "block" : "hidden"}>
+                <UnifiedLaunchTab />
+              </div>
+            )}
+            {openTabs.includes("tr-lancamentos-lote") && (
+              <div className={activeTabId === "tr-lancamentos-lote" ? "block" : "hidden"}>
+                <BatchLaunchTab />
+              </div>
+            )}
+            {openTabs.includes("tr-repasse-congregacao") && (
+              <div className={activeTabId === "tr-repasse-congregacao" ? "block" : "hidden"}>
+                <CongregationRemittanceTab />
+              </div>
+            )}
 
-          {mountedModules.livraria && enabledChurchModules.includes("igreja_livraria") && (
-            <div className={activeTabId === "extra-livraria" ? "block" : "hidden"}>
-              <ChurchLivrariaContractView
-                contractId={contract.id}
-                moduleLevel={effectiveLevels?.igreja_livraria}
-              />
-            </div>
-          )}
+            {/* Financeiro Boletos & Conciliação */}
+            {openTabs.includes("tr-gerar-boletos") && (
+              <div className={activeTabId === "tr-gerar-boletos" ? "block" : "hidden"}>
+                <GenerateChargesTab onOpenPrintTab={() => openOrFocusTab("tr-imprimir-boletos")} />
+              </div>
+            )}
+            {openTabs.includes("tr-gerar-remessa") && (
+              <div className={activeTabId === "tr-gerar-remessa" ? "block" : "hidden"}>
+                <GenerateRemessaTab />
+              </div>
+            )}
+            {openTabs.includes("tr-conciliacao-bancaria") && (
+              <div className={activeTabId === "tr-conciliacao-bancaria" ? "block" : "hidden"}>
+                <BankReconciliationTab />
+              </div>
+            )}
+            {openTabs.includes("tr-imprimir-boletos") && (
+              <div className={activeTabId === "tr-imprimir-boletos" ? "block" : "hidden"}>
+                <PrintChargesTab />
+              </div>
+            )}
 
-          {mountedModules.social && enabledChurchModules.includes("igreja_social") && (
-            <div className={activeTabId === "extra-social" ? "block" : "hidden"}>
-              <ChurchSocialContractView
-                contractId={contract.id}
-                moduleLevel={effectiveLevels?.igreja_social}
-              />
-            </div>
-          )}
+            {/* Financeiro Relatórios (1..15, 17, 18) */}
+            {REPORT_NUMS_IN_ORDER.filter((n) => n !== 16).map((num) => {
+              const tabKey = `tr-rel-${num}` as LegacyTabId;
+              if (!openTabs.includes(tabKey)) return null;
+              return (
+                <div key={tabKey} className={activeTabId === tabKey ? "block" : "hidden"}>
+                  {num === 17 ? (
+                    <FinancialRankingTab onCloseTab={() => closeTab(tabKey)} />
+                  ) : num === 18 ? (
+                    <QuarterlyAnalysisTab onCloseTab={() => closeTab(tabKey)} />
+                  ) : (
+                    <FinancialReportTab
+                      reportNumber={num}
+                      onCloseTab={() => closeTab(tabKey)}
+                    />
+                  )}
+                </div>
+              );
+            })}
 
-          {mountedModules.membro && enabledChurchModules.includes("igreja_membro") && (
-            <div className={activeTabId === "extra-membro" ? "block" : "hidden"}>
-              <ChurchMembroContractView
-                contractId={contract.id}
-                moduleLevel={effectiveLevels?.igreja_membro}
-              />
-            </div>
-          )}
-        </main>
+            {/* EBD & Departamentos */}
+            {mountedModules.ebd && hasEbd && (
+              <div className={activeTabId === "ebd-portal" ? "block" : "hidden"}>
+                <EbdPortal
+                  contract={contract}
+                  overrides={overrides}
+                  basePath={contract.entryPath}
+                />
+              </div>
+            )}
+            {mountedModules.cantina && enabledChurchModules.includes("igreja_cantina") && (
+              <div className={activeTabId === "extra-cantina" ? "block" : "hidden"}>
+                <ChurchCantinaContractView
+                  contractId={contract.id}
+                  moduleLevel={effectiveLevels?.igreja_cantina}
+                />
+              </div>
+            )}
+            {mountedModules.livraria && enabledChurchModules.includes("igreja_livraria") && (
+              <div className={activeTabId === "extra-livraria" ? "block" : "hidden"}>
+                <ChurchLivrariaContractView
+                  contractId={contract.id}
+                  moduleLevel={effectiveLevels?.igreja_livraria}
+                />
+              </div>
+            )}
+            {mountedModules.social && enabledChurchModules.includes("igreja_social") && (
+              <div className={activeTabId === "extra-social" ? "block" : "hidden"}>
+                <ChurchSocialContractView
+                  contractId={contract.id}
+                  moduleLevel={effectiveLevels?.igreja_social}
+                />
+              </div>
+            )}
+            {mountedModules.membro && enabledChurchModules.includes("igreja_membro") && (
+              <div className={activeTabId === "extra-membro" ? "block" : "hidden"}>
+                <ChurchMembroContractView
+                  contractId={contract.id}
+                  moduleLevel={effectiveLevels?.igreja_membro}
+                />
+              </div>
+            )}
+          </main>
+
+          {/* Camada de Modais Flutuantes (Bancos, Departamentos, Documentos, Extrato, Carnê, Encerramento, Estorno, Contagem Ofertas) */}
+          {activeModal === "bancos" && <BanksModal onClose={() => setActiveModal(null)} />}
+          {activeModal === "departamentos" && <DepartmentsModal onClose={() => setActiveModal(null)} />}
+          {activeModal === "tipos-documento" && <DocTypesModal onClose={() => setActiveModal(null)} />}
+          {activeModal === "extrato-bancario" && <BankStatementModal onClose={() => setActiveModal(null)} />}
+          {activeModal === "recebimento-carne" && <CarneReceiptModal onClose={() => setActiveModal(null)} />}
+          {activeModal === "encerramento-financeiro" && <FinancialClosingModal onClose={() => setActiveModal(null)} />}
+          {activeModal === "estorno-fechamento" && <ReverseClosingModal onClose={() => setActiveModal(null)} />}
+          {activeModal === "contagem-ofertas" && <OfferingCountModal onClose={() => setActiveModal(null)} />}
+        </ChurchTreasuryProvider>
       </div>
+
+      {/* Menu de Contexto da Barra de Abas */}
+      {tabContextMenu && (
+        <div
+          style={{ left: tabContextMenu.x, top: tabContextMenu.y }}
+          className="fixed z-50 bg-white border border-slate-300 shadow-lg rounded py-1 w-44 text-xs"
+          onClick={(e) => e.stopPropagation()}
+        >
+          <button
+            type="button"
+            className="w-full text-left px-3 py-1.5 hover:bg-slate-100"
+            onClick={() => closeTab(tabContextMenu.tabId)}
+          >
+            Fechar aba
+          </button>
+          <button
+            type="button"
+            className="w-full text-left px-3 py-1.5 hover:bg-slate-100"
+            onClick={() => {
+              const keep = tabContextMenu.tabId;
+              setOpenTabs([keep]);
+              setActiveTabId(keep);
+              setTabContextMenu(null);
+            }}
+          >
+            Fechar outras abas
+          </button>
+          <button
+            type="button"
+            className="w-full text-left px-3 py-1.5 hover:bg-rose-50 text-rose-700"
+            onClick={() => {
+              setOpenTabs([]);
+              setActiveTabId(null);
+              setTabContextMenu(null);
+            }}
+          >
+            Fechar todas as abas
+          </button>
+        </div>
+      )}
 
       {/* Janela Flutuante de Submenu (Estilo Desktop / Membros Web) */}
       {floatingMenu && (
@@ -1212,11 +1533,21 @@ export const ChurchLegacyShell = ({
           >
             <div className="bg-[#e5e9ef] border-b border-slate-300 px-3 py-2 flex items-center justify-between">
               <span className="text-xs font-bold text-slate-800">
-                {floatingMenu === "cadastros"
+                {floatingMenu === "sec-cadastros"
                   ? "Secretaria / Cadastros"
-                  : floatingMenu === "lancamentos"
+                  : floatingMenu === "sec-relatorios"
+                  ? "Secretaria / Relatórios"
+                  : floatingMenu === "fin-cadastros"
+                  ? "Financeiro / Cadastros"
+                  : floatingMenu === "fin-lancamentos"
                   ? "Financeiro / Lançamentos"
-                  : floatingMenu === "relatorios"
+                  : floatingMenu === "fin-boletos"
+                  ? "Financeiro / Boletos"
+                  : floatingMenu === "fin-carnes"
+                  ? "Financeiro / Carnês"
+                  : floatingMenu === "fin-encerramento"
+                  ? "Financeiro / Encerramento do Caixa"
+                  : floatingMenu === "fin-relatorios"
                   ? "Financeiro / Relatórios"
                   : "Departamentos & Módulos"}
               </span>
@@ -1230,25 +1561,33 @@ export const ChurchLegacyShell = ({
               </button>
             </div>
 
-            {floatingMenu === "relatorios" ? (
-              <div className="p-5 grid grid-cols-1 sm:grid-cols-2 gap-x-6 gap-y-2.5 bg-white max-h-[75vh] overflow-y-auto">
-                {reportLinks.map((rep, idx) => (
+            {floatingMenu === "fin-relatorios" || floatingMenu === "sec-relatorios" ? (
+              <div className="p-5 grid grid-cols-1 sm:grid-cols-2 gap-x-6 gap-y-2 bg-white max-h-[75vh] overflow-y-auto">
+                {(floatingMenu === "fin-relatorios" ? finReportLinks : secReportLinks).map((rep) => (
                   <button
                     key={rep.key}
                     type="button"
                     onClick={rep.onClick}
                     className="text-left text-xs text-sky-700 hover:text-sky-900 underline underline-offset-2 py-1"
                   >
-                    {idx + 1} - {rep.label}
+                    {rep.label}
                   </button>
                 ))}
               </div>
             ) : (
               <div className="p-6 grid grid-cols-2 sm:grid-cols-4 gap-4 bg-white max-h-[75vh] overflow-y-auto">
-                {(floatingMenu === "cadastros"
-                  ? cadastrosTiles
-                  : floatingMenu === "lancamentos"
-                  ? lancamentosTiles
+                {(floatingMenu === "sec-cadastros"
+                  ? secCadastrosTiles
+                  : floatingMenu === "fin-cadastros"
+                  ? finCadastrosTiles
+                  : floatingMenu === "fin-lancamentos"
+                  ? finLancamentosTiles
+                  : floatingMenu === "fin-boletos"
+                  ? finBoletosTiles
+                  : floatingMenu === "fin-carnes"
+                  ? finCarnesTiles
+                  : floatingMenu === "fin-encerramento"
+                  ? finEncerramentoTiles
                   : departmentTiles
                 ).map((tile) => (
                   <button

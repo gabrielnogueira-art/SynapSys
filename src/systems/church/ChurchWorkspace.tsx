@@ -25,7 +25,7 @@ import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/com
 import { Button } from "@/components/ui/button";
 import { ChurchModuleId, ContractOverrides, ModuleId, PlatformContract } from "@/platform/types";
 import { EbdPortal } from "@/systems/ebd/EbdPortal";
-import { ChurchTreasuryPreview, TreasurySection } from "@/systems/church/ChurchTreasuryPreview";
+import { ModernTreasuryArea, ModernTreasuryWorkspace } from "@/systems/church/treasury/ModernTreasuryWorkspace";
 import { ChurchSecretariatPreview, SecretariatSection } from "@/systems/church/ChurchSecretariatPreview";
 import { ChurchOverviewPanel } from "@/systems/church/ChurchOverviewPanel";
 import { ChurchLegacyShell } from "@/systems/church/ChurchLegacyShell";
@@ -99,7 +99,7 @@ export const ChurchWorkspace = ({ contract, overrides, initialArea }: ChurchWork
 
   const [activeArea, setActiveArea] = useState<AreaKey>(defaultArea);
   const [secSection, setSecSection] = useState<SecretariatSection>("dashboard");
-  const [treasurySection, setTreasurySection] = useState<TreasurySection>("dashboard");
+  const [treasurySection, setTreasurySection] = useState<ModernTreasuryArea>("lancamento");
   const [layoutMode, setLayoutMode] = useState<"moderno" | "legado">(() => {
     try {
       const saved = localStorage.getItem("synapsys_church_layout_mode_v1");
@@ -250,7 +250,7 @@ export const ChurchWorkspace = ({ contract, overrides, initialArea }: ChurchWork
         ...items,
         {
           id: "tr-dash",
-          label: "Dashboard Financeiro",
+          label: "Livro-Caixa & Saldos",
           icon: <LayoutDashboard className="h-4 w-4" />,
           active: treasurySection === "dashboard",
           onClick: () => setTreasurySection("dashboard"),
@@ -259,46 +259,53 @@ export const ChurchWorkspace = ({ contract, overrides, initialArea }: ChurchWork
           ? [
               {
                 id: "tr-launch",
-                label: "Lançamento Simplificado",
+                label: "Lançamentos (6 Modos)",
                 icon: <PlusCircle className="h-4 w-4" />,
-                active: treasurySection === "lancamento",
+                active:
+                  treasurySection === "lancamento" ||
+                  treasurySection === "entradas" ||
+                  treasurySection === "saidas" ||
+                  treasurySection === "unificado" ||
+                  treasurySection === "lote" ||
+                  treasurySection === "programacao" ||
+                  treasurySection === "repasse",
                 onClick: () => setTreasurySection("lancamento"),
               },
             ]
           : []),
         {
-          id: "tr-ent",
-          label: "Entradas (Dízimos / Ofertas)",
-          icon: <ArrowUpCircle className="h-4 w-4" />,
-          active: treasurySection === "entradas",
-          onClick: () => setTreasurySection("entradas"),
+          id: "tr-bank",
+          label: "Bancos, OFX & Carnês PIX",
+          icon: <Landmark className="h-4 w-4" />,
+          active: treasurySection === "bancario",
+          onClick: () => setTreasurySection("bancario"),
         },
         {
-          id: "tr-sai",
-          label: "Saídas & Despesas",
-          icon: <ArrowDownCircle className="h-4 w-4" />,
-          active: treasurySection === "saidas",
-          onClick: () => setTreasurySection("saidas"),
+          id: "tr-cad",
+          label: "Cadastros & Plano Contas",
+          icon: <ArrowUpCircle className="h-4 w-4" />,
+          active: treasurySection === "cadastros",
+          onClick: () => setTreasurySection("cadastros"),
         },
         {
           id: "tr-conf",
-          label: "Conferência por Responsável",
+          label: "Conferência por Operador",
           icon: <UserCheck className="h-4 w-4" />,
           active: treasurySection === "conferencia",
           onClick: () => setTreasurySection("conferencia"),
         },
         {
           id: "tr-rel",
-          label: "Relatórios & Fechamento",
+          label: "Central dos 18 Relatórios",
           icon: <FileText className="h-4 w-4" />,
-          active: treasurySection === "relatorios",
-          onClick: () => setTreasurySection("relatorios"),
+          active: treasurySection === "relatorios" || treasurySection === "relatorios18",
+          onClick: () => setTreasurySection("relatorios18"),
         },
         ...(treasuryLevel === "admin"
           ? [
               {
                 id: "tr-pref",
-                label: "Predefinições & Listas",
+                label: "Predefinições & Térmica",
                 icon: <Settings2 className="h-4 w-4" />,
                 active: treasurySection === "predefinicoes",
                 onClick: () => setTreasurySection("predefinicoes"),
@@ -446,7 +453,7 @@ export const ChurchWorkspace = ({ contract, overrides, initialArea }: ChurchWork
             />
           )}
           {effectiveArea === "igreja_tesouraria" && (
-            <ChurchTreasuryPreview
+            <ModernTreasuryWorkspace
               contractId={contract.id}
               clientName={contract.clientName}
               activeSection={treasurySection}
