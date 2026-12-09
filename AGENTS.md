@@ -17,3 +17,6 @@
 - Secretariat screens are registered once in a shared screen registry consumed by both the legacy MDI shell and the modern workspace, so a new screen appears in both layouts without duplicated wiring.
 - Customer-specific presets (e.g. a church's congregation list) are applied only by an explicit, confirmed action inside the active contract; defaults for new contracts stay empty.
 - React context objects that back a store live in their own dependency-free module (e.g. `secretariatContext.ts`), so a hot update of the store never recreates the context and detaches mounted providers from consumers.
+- RLS on large contract-scoped tables compares `contract_id` against a once-per-query set (`contract_id = ANY((SELECT platform_private.accessible_module_contracts(key))::text[])`), never a per-row access function, so paged reads stay far from the statement timeout.
+- A failed read of relational module data is surfaced as a load error with retry, never rendered as an empty base, so a timeout cannot look like data loss.
+- Contract-wide administration (structure, branding, approvals) lives in the shared `ContractAdminPanel`, opened from both church layouts; module areas such as EBD do not host it inside a contract.
