@@ -30,3 +30,8 @@
 - [x] Confirmation before every delete/cancel/reject in Secretariat screens.
 - [ ] Signed-in check of save/reload, RLS as a real contract user and the real AD Campos import: no signed-in test session is available for this backend; needs the owner to run it.
 
+
+## Secretaria — base AD Campos (2026-12-09)
+- [ ] Aplicar situação (ativo/inativo) por pessoa — aguarda o usuário enviar a listagem do Membros Web com a coluna Situação. Referência das fichas das igrejas: 7.025 ativos / 12.237 inativos; 6.754 ativos em igrejas ativas.
+- [ ] Importação da "Ficha Cadastral da Igreja" (.xls) direto na tela de Importação (endereços, telefones e contatos das igrejas ainda não foram carregados).
+- [ ] Validar com login real: carga das 19.262 pessoas e consulta por matrícula após a correção de leitura.

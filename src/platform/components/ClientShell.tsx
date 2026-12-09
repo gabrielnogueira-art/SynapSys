@@ -45,7 +45,7 @@ export interface ShellSidebarItem {
   onClick: () => void;
 }
 
-export type AreaKey = "painel_geral" | ModuleId;
+export type AreaKey = "painel_geral" | "administracao" | ModuleId;
 
 interface ClientShellProps {
   contract: PlatformContract;
@@ -107,6 +107,8 @@ export const ClientShell = ({
   const areaLabel =
     activeArea === "painel_geral"
       ? "PAINEL GERAL"
+      : activeArea === "administracao"
+      ? "ADMINISTRAÇÃO"
       : (getModuleById(activeArea)?.shortName ?? activeArea).toUpperCase();
 
   const institutionHeader = (

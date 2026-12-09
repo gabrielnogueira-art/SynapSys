@@ -181,6 +181,8 @@ export const ChurchSecretariatProvider = ({
       fetchAllSecretariatMembers(contractId),
     ]);
     if (blobRes.error) return { error: blobRes.error.message } as const;
+    // Falha ao ler as pessoas nunca vira "base vazia": a tela mostra o erro e permite tentar de novo.
+    if (relRes.error) return { error: `Não foi possível carregar as pessoas: ${relRes.error}` } as const;
 
     const rows = blobRes.data ?? [];
     const unitsRow = rows.find((r) => r.module_key === "church_units");

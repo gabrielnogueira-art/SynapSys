@@ -40,6 +40,7 @@ import {
   ChurchSocialContractView,
 } from "@/systems/church/modules/ChurchLabContractAdapters";
 import { ContractBanner } from "@/platform/components/ContractBanner";
+import { ContractAdminPanel, canOpenContractAdmin } from "@/components/ContractAdminPanel";
 import { AreaKey, ClientShell, ShellSidebarItem } from "@/platform/components/ClientShell";
 import { getModuleById } from "@/platform/catalog";
 import { isModuleAllowed } from "@/platform/contractLinks";
@@ -128,7 +129,10 @@ export const ChurchWorkspace = ({ contract, overrides, initialArea }: ChurchWork
     }
   }, [initialArea, enabledChurchModules]);
 
+  const canAdminContract = session.mode !== "client" && canOpenContractAdmin(role.role);
+
   const effectiveArea: AreaKey =
+    (activeArea === "administracao" && canAdminContract) ||
     (activeArea === "painel_geral" && showOverview) ||
     enabledChurchModules.includes(activeArea as ChurchModuleId)
       ? activeArea
@@ -148,6 +152,18 @@ export const ChurchWorkspace = ({ contract, overrides, initialArea }: ChurchWork
         onClick: () => setActiveArea("painel_geral"),
       });
     }
+
+    if (canAdminContract) {
+      items.push({
+        id: "administracao",
+        label: "Administração do contrato",
+        icon: <Settings2 className="h-4 w-4" />,
+        active: effectiveArea === "administracao",
+        onClick: () => setActiveArea("administracao"),
+      });
+    }
+
+    if (effectiveArea === "administracao") return items;
 
     if (effectiveArea === "painel_geral") {
       return [
@@ -389,7 +405,7 @@ export const ChurchWorkspace = ({ contract, overrides, initialArea }: ChurchWork
       <ContractBanner
         contract={contract}
         activeModule={
-          effectiveArea === "painel_geral"
+          effectiveArea === "painel_geral" || effectiveArea === "administracao"
             ? enabledChurchModules[0]
             : (effectiveArea as ChurchModuleId)
         }
@@ -424,6 +440,7 @@ export const ChurchWorkspace = ({ contract, overrides, initialArea }: ChurchWork
               onOpenArea={(area) => setActiveArea(area)}
             />
           )}
+          {effectiveArea === "administracao" && <ContractAdminPanel />}
           {effectiveArea === "igreja_ebd" && (
             <EbdPortal
               contract={contract}

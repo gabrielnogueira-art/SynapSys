@@ -186,6 +186,9 @@ export interface FullChurchUnit extends ChurchUnit {
   closingDate?: string;
   propertyStatus?: string;
   notes?: string;
+  /** Totais informados pelo sistema de origem (ficha da igreja), usados só como referência. */
+  referenceActiveCount?: number;
+  referenceInactiveCount?: number;
   serviceSchedules?: ChurchServiceScheduleItem[];
   contacts?: ChurchContactItem[];
   createdBy?: string;

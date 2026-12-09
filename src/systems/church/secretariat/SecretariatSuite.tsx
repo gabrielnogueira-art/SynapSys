@@ -277,6 +277,27 @@ export function SecretariatDashboard({ onOpen }: { onOpen: (screenId: string) =>
         </div>
       )}
 
+      {(() => {
+        const ref = units.reduce(
+          (acc, u) => {
+            const a = u.referenceActiveCount ?? 0;
+            acc.active += a;
+            acc.inactive += u.referenceInactiveCount ?? 0;
+            if (u.status === "Ativa") acc.activeInActiveUnits += a;
+            return acc;
+          },
+          { active: 0, inactive: 0, activeInActiveUnits: 0 }
+        );
+        if (ref.active + ref.inactive === 0 || metrics.inactiveCount > 0) return null;
+        return (
+          <div className="rounded-lg border border-amber-300 bg-amber-50 text-amber-900 p-3 text-sm">
+            A situação de cada pessoa ainda não foi importada, por isso todas aparecem como ativas. Referência das
+            fichas das igrejas: <strong>{nf(ref.active)}</strong> ativas ({nf(ref.activeInActiveUnits)} em igrejas
+            ativas) e <strong>{nf(ref.inactive)}</strong> inativas.
+          </div>
+        );
+      })()}
+
       <div className="grid grid-cols-2 lg:grid-cols-5 gap-3">
         <StatCard label="Pessoas ativas" value={nf(metrics.activeCount)} hint={`${nf(metrics.totalMembers)} no total`} />
         <StatCard label="Inativas" value={nf(metrics.inactiveCount)} />

@@ -54,6 +54,7 @@ import { useContractAccess } from "@/platform/useContractAccess";
 import { useUserRole } from "@/hooks/useUserRole";
 import { switchToOwnerMode, useViewerSession } from "@/platform/session";
 import { supabase } from "@/integrations/supabase/client";
+import { ContractAdminPanel, canOpenContractAdmin } from "@/components/ContractAdminPanel";
 import { ChurchSecretariatProvider } from "@/systems/church/secretariat/useChurchSecretariatStore";
 import {
   getSecretariatScreen,
@@ -150,6 +151,7 @@ export type LegacyTabId =
   | "tr-rel-17"
   | "tr-rel-18"
   | "ebd-portal"
+  | "admin-contrato"
   | "extra-cantina"
   | "extra-livraria"
   | "extra-social"
@@ -204,6 +206,8 @@ const LEGACY_TAB_CATALOG: Record<LegacyTabId, TabCatalogEntry> = {
   "tr-rel-18": { id: "tr-rel-18", title: FINANCIAL_REPORT_TITLES[18].tabTitle, module: "igreja_tesouraria" },
 
   "ebd-portal": { id: "ebd-portal", title: "Portal EBD", module: "igreja_ebd" },
+  // Administração é do contrato, não de um módulo; a permissão é checada em isTabAllowed.
+  "admin-contrato": { id: "admin-contrato", title: "Administração", module: "igreja_ebd" },
   "extra-cantina": { id: "extra-cantina", title: "Cantina & Eventos", module: "igreja_cantina" },
   "extra-livraria": { id: "extra-livraria", title: "Livraria EBD", module: "igreja_livraria" },
   "extra-social": { id: "extra-social", title: "Ação Social & Cestas", module: "igreja_social" },
@@ -309,6 +313,7 @@ export const ChurchLegacyShell = ({
 
   const isTabAllowed = useMemo(() => {
     return (tabId: LegacyTabId): boolean => {
+      if (tabId === "admin-contrato") return session.mode !== "client" && canOpenContractAdmin(role.role);
       const meta = LEGACY_TAB_CATALOG[tabId];
       if (!enabledChurchModules.includes(meta.module)) return false;
       if (
@@ -322,7 +327,7 @@ export const ChurchLegacyShell = ({
       if (tabId === "tr-predefinicoes" && treasuryLevel !== "admin") return false;
       return true;
     };
-  }, [enabledChurchModules, treasuryLevel]);
+  }, [enabledChurchModules, treasuryLevel, session.mode, role.role]);
 
   const initialTabId = useMemo<LegacyTabId | null>(() => {
     if (hasSecretariat) return "sec-dashboard";
@@ -755,6 +760,17 @@ export const ChurchLegacyShell = ({
                 >
                   <Smartphone className="h-4 w-4 shrink-0 text-cyan-300" />
                   {!collapsed && <span className="truncate">APP / Portal Membro</span>}
+                </button>
+              )}
+
+              {isTabAllowed("admin-contrato") && (
+                <button
+                  type="button"
+                  onClick={() => openOrFocusTab("admin-contrato")}
+                  className="w-full flex items-center gap-2.5 px-2.5 py-2 rounded text-slate-300 hover:bg-white/10 hover:text-white transition-colors text-left"
+                >
+                  <Settings2 className="h-4 w-4 shrink-0 text-amber-300" />
+                  {!collapsed && <span className="truncate">Administração</span>}
                 </button>
               )}
 
@@ -1405,6 +1421,8 @@ export const ChurchLegacyShell = ({
                 </div>
               );
             })}
+
+            {activeTabId === "admin-contrato" && isTabAllowed("admin-contrato") && <ContractAdminPanel />}
 
             {/* EBD & Departamentos */}
             {mountedModules.ebd && hasEbd && (

@@ -141,9 +141,13 @@ const Admin = () => {
             { value: "students", label: "Alunos" },
             { value: "reports", label: "Relatórios" },
           ];
-          if (canSeeStructure) tabs.push({ value: "hierarchy", label: "Estrutura" });
-          if (canEditBranding) tabs.push({ value: "branding", label: "Identidade" });
-          if (isMaster) tabs.push({ value: "approvals", label: "Aprovações" });
+          // Estrutura, Identidade e Aprovações ficam na Administração do contrato;
+          // fora de um contrato (acesso direto a /admin) continuam disponíveis aqui.
+          if (!contractId) {
+            if (canSeeStructure) tabs.push({ value: "hierarchy", label: "Estrutura" });
+            if (canEditBranding) tabs.push({ value: "branding", label: "Identidade" });
+            if (isMaster) tabs.push({ value: "approvals", label: "Aprovações" });
+          }
           // Mapa estatico para garantir geracao das classes Tailwind
           const colsMap: Record<number, string> = {
             5: "grid-cols-5",
@@ -188,9 +192,9 @@ const Admin = () => {
             {activeTab === "reports" && (
               <ScopeProvider key={`sp-rep-${refreshKey}`}><ScopeGate><ReportsTab key={`reports-${refreshKey}`} /></ScopeGate></ScopeProvider>
             )}
-            {activeTab === "hierarchy" && canSeeStructure && <HierarchyTab key={`hierarchy-${refreshKey}`} />}
-            {activeTab === "branding" && canEditBranding && <BrandingTab key={`branding-${refreshKey}`} />}
-            {activeTab === "approvals" && isMaster && <MasterApprovalsTab key={`approvals-${refreshKey}`} />}
+            {!contractId && activeTab === "hierarchy" && canSeeStructure && <HierarchyTab key={`hierarchy-${refreshKey}`} />}
+            {!contractId && activeTab === "branding" && canEditBranding && <BrandingTab key={`branding-${refreshKey}`} />}
+            {!contractId && activeTab === "approvals" && isMaster && <MasterApprovalsTab key={`approvals-${refreshKey}`} />}
           </TabsContent>
         </Tabs>
           );
