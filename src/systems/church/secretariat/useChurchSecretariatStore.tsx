@@ -1,5 +1,5 @@
+import { ChurchSecretariatContext } from "./secretariatContext";
 import {
-  createContext,
   ReactNode,
   useCallback,
   useContext,
@@ -55,7 +55,7 @@ import {
   SecretariatFullStoreData,
 } from "./secretariatTypes";
 
-interface ChurchSecretariatContextValue {
+export interface ChurchSecretariatContextValue {
   contractId: string;
   clientName: string;
   moduleLevel: string;
@@ -123,7 +123,6 @@ interface ChurchSecretariatContextValue {
   loadAdCamposUnitsPreset: () => Promise<{ createdCount: number; updatedCount: number } | null>;
 }
 
-const ChurchSecretariatContext = createContext<ChurchSecretariatContextValue | null>(null);
 
 export const ChurchSecretariatProvider = ({
   contractId,

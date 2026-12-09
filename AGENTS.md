@@ -16,3 +16,4 @@
 - Secretariat people are stored one row per person in a contract-scoped relational table and written as changed-row batches; the module record keeps only catalogs and workflow data, so large imports never ship the whole base in one payload.
 - Secretariat screens are registered once in a shared screen registry consumed by both the legacy MDI shell and the modern workspace, so a new screen appears in both layouts without duplicated wiring.
 - Customer-specific presets (e.g. a church's congregation list) are applied only by an explicit, confirmed action inside the active contract; defaults for new contracts stay empty.
+- React context objects that back a store live in their own dependency-free module (e.g. `secretariatContext.ts`), so a hot update of the store never recreates the context and detaches mounted providers from consumers.
