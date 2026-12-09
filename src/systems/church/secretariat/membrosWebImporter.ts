@@ -117,16 +117,25 @@ export function detectCsvDelimiter(headerLine: string): string {
   return ";";
 }
 
-export function parseCsvMatrix(text: string): { delimiter: string; headers: string[]; rows: string[][] } {
-  const clean = text.replace(/\r\n/g, "\n").replace(/\r/g, "\n");
-  const firstNl = clean.indexOf("\n");
-  const firstLine = firstNl >= 0 ? clean.slice(0, firstNl) : clean;
-  const delimiter = detectCsvDelimiter(firstLine);
-
+/**
+ * Lê a matriz do CSV. O Membros Web só coloca aspas em volta do campo quando ele
+ * contém o separador, e deixa aspas soltas no meio do texto (ex.: RUA "A", SANT" ANNA).
+ * Por isso uma aspa só abre um campo quando é o primeiro caractere dele e só o fecha
+ * quando vem seguida de separador ou fim de linha; qualquer outra aspa é texto.
+ */
+function parseCsvCells(clean: string, delimiter: string, honorQuotes: boolean): string[][] {
   const matrix: string[][] = [];
   let row: string[] = [];
   let cell = "";
   let inQuotes = false;
+
+  const endsCell = (ch: string | undefined) => ch === undefined || ch === delimiter || ch === "\n";
+  const pushRow = () => {
+    row.push(cell.trim());
+    if (row.some((v) => v.length > 0)) matrix.push(row);
+    row = [];
+    cell = "";
+  };
 
   for (let i = 0; i < clean.length; i++) {
     const ch = clean[i];
@@ -135,33 +144,42 @@ export function parseCsvMatrix(text: string): { delimiter: string; headers: stri
         if (clean[i + 1] === '"') {
           cell += '"';
           i++;
-        } else {
+        } else if (endsCell(clean[i + 1])) {
           inQuotes = false;
+        } else {
+          cell += ch;
         }
       } else {
         cell += ch;
       }
-    } else if (ch === '"') {
+    } else if (ch === '"' && honorQuotes && cell.trim() === "") {
       inQuotes = true;
+      cell = "";
     } else if (ch === delimiter) {
       row.push(cell.trim());
       cell = "";
     } else if (ch === "\n") {
-      row.push(cell.trim());
-      if (row.some((v) => v.length > 0)) {
-        matrix.push(row);
-      }
-      row = [];
-      cell = "";
+      pushRow();
     } else {
       cell += ch;
     }
   }
-  if (cell.length > 0 || row.length > 0) {
-    row.push(cell.trim());
-    if (row.some((v) => v.length > 0)) {
-      matrix.push(row);
-    }
+  if (cell.length > 0 || row.length > 0) pushRow();
+  return matrix;
+}
+
+/** Um campo maior que isto indica aspa sem fechamento engolindo linhas inteiras. */
+const MAX_SANE_CELL_LENGTH = 4000;
+
+export function parseCsvMatrix(text: string): { delimiter: string; headers: string[]; rows: string[][] } {
+  const clean = text.replace(/\r\n/g, "\n").replace(/\r/g, "\n");
+  const firstNl = clean.indexOf("\n");
+  const firstLine = firstNl >= 0 ? clean.slice(0, firstNl) : clean;
+  const delimiter = detectCsvDelimiter(firstLine);
+
+  let matrix = parseCsvCells(clean, delimiter, true);
+  if (matrix.some((r) => r.some((c) => c.length > MAX_SANE_CELL_LENGTH))) {
+    matrix = parseCsvCells(clean, delimiter, false);
   }
 
   if (matrix.length === 0) {
@@ -410,7 +428,9 @@ export function mergeImportedMembersBatch(
     let matchIdx: number | undefined;
     if (row.matricula && byMatricula.has(row.matricula)) {
       matchIdx = byMatricula.get(row.matricula);
-    } else if (cpfDigits.length === 11 && byCpf.has(cpfDigits)) {
+    } else if (!row.matricula && cpfDigits.length === 11 && byCpf.has(cpfDigits)) {
+      // Só casa por CPF quando o arquivo não traz matrícula: no Membros Web há pessoas
+      // distintas com o mesmo CPF (dependentes, CPF genérico) e elas não podem ser fundidas.
       matchIdx = byCpf.get(cpfDigits);
     }
 
