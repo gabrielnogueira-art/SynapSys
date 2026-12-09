@@ -54,7 +54,15 @@ import { useContractAccess } from "@/platform/useContractAccess";
 import { useUserRole } from "@/hooks/useUserRole";
 import { switchToOwnerMode, useViewerSession } from "@/platform/session";
 import { supabase } from "@/integrations/supabase/client";
-import { ChurchSecretariatPreview, SecretariatSection } from "@/systems/church/ChurchSecretariatPreview";
+import { ChurchSecretariatProvider } from "@/systems/church/secretariat/useChurchSecretariatStore";
+import {
+  getSecretariatScreen,
+  screensOfGroup,
+  SECRETARIAT_GROUPS,
+  SECRETARIAT_SCREENS,
+  SecretariatGroupId,
+  SecretariatScreenHost,
+} from "@/systems/church/secretariat/SecretariatSuite";
 import { ChurchTreasuryPreview } from "@/systems/church/ChurchTreasuryPreview";
 import { EbdPortal } from "@/systems/ebd/EbdPortal";
 import {
@@ -108,11 +116,7 @@ import {
 } from "@/systems/church/treasury/screens/reports/FinancialReportsScreens";
 
 export type LegacyTabId =
-  | "sec-dashboard"
-  | "sec-pessoas"
-  | "sec-igrejas"
-  | "sec-documentos"
-  | "sec-agenda"
+  | `sec-${string}`
   | "sec-rel-aniversariantes"
   | "sec-rel-aniv-dia"
   | "tr-contas-correntes"
@@ -158,11 +162,12 @@ interface TabCatalogEntry {
 }
 
 const LEGACY_TAB_CATALOG: Record<LegacyTabId, TabCatalogEntry> = {
-  "sec-dashboard": { id: "sec-dashboard", title: "Dashboard Secretaria", module: "igreja_secretaria" },
-  "sec-pessoas": { id: "sec-pessoas", title: "Cadastro de Membros", module: "igreja_secretaria" },
-  "sec-igrejas": { id: "sec-igrejas", title: "Igrejas / Congregações", module: "igreja_secretaria" },
-  "sec-documentos": { id: "sec-documentos", title: "Emissão de Documentos", module: "igreja_secretaria" },
-  "sec-agenda": { id: "sec-agenda", title: "Agenda Pastoral", module: "igreja_secretaria" },
+  ...Object.fromEntries(
+    SECRETARIAT_SCREENS.map((sc) => [
+      sc.id,
+      { id: sc.id, title: sc.title, module: "igreja_secretaria" as const },
+    ])
+  ),
   "sec-rel-aniversariantes": { id: "sec-rel-aniversariantes", title: "Aniversariantes", module: "igreja_secretaria" },
   "sec-rel-aniv-dia": { id: "sec-rel-aniv-dia", title: "Aniversariantes do Dia", module: "igreja_secretaria" },
 
@@ -208,7 +213,7 @@ const LEGACY_TAB_CATALOG: Record<LegacyTabId, TabCatalogEntry> = {
 type SidebarScope = "root" | "secretaria" | "financeiro";
 
 type FloatingMenuKind =
-  | "sec-cadastros"
+  | `secg-${SecretariatGroupId}`
   | "sec-relatorios"
   | "fin-cadastros"
   | "fin-lancamentos"
@@ -241,25 +246,31 @@ interface ChurchLegacyShellProps {
   onChangeLayoutMode: (mode: "moderno" | "legado") => void;
 }
 
-const SEC_SECTION_BY_TAB: Partial<Record<LegacyTabId, SecretariatSection>> = {
-  "sec-dashboard": "dashboard",
-  "sec-pessoas": "pessoas",
-  "sec-igrejas": "igrejas",
-  "sec-documentos": "documentos",
-  "sec-agenda": "agenda",
-};
-
-const SEC_TAB_BY_SECTION: Record<SecretariatSection, LegacyTabId> = {
-  dashboard: "sec-dashboard",
-  pessoas: "sec-pessoas",
-  igrejas: "sec-igrejas",
-  documentos: "sec-documentos",
-  agenda: "sec-agenda",
-};
-
 const REPORT_NUMS_IN_ORDER: FinancialReportNumber[] = [
   1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18,
 ];
+
+/** Só carrega a store da Secretaria quando o módulo está ativo no contrato. */
+const SecretariatScope = ({
+  enabled,
+  contractId,
+  clientName,
+  moduleLevel,
+  children,
+}: {
+  enabled: boolean;
+  contractId: string;
+  clientName: string;
+  moduleLevel: string;
+  children: ReactNode;
+}) =>
+  enabled ? (
+    <ChurchSecretariatProvider contractId={contractId} clientName={clientName} moduleLevel={moduleLevel}>
+      {children}
+    </ChurchSecretariatProvider>
+  ) : (
+    <>{children}</>
+  );
 
 export const ChurchLegacyShell = ({
   contract,
@@ -350,12 +361,7 @@ export const ChurchLegacyShell = ({
     social: boolean;
     membro: boolean;
   }>(() => ({
-    sec: Boolean(
-      initialTabId &&
-        ["sec-dashboard", "sec-pessoas", "sec-igrejas", "sec-documentos", "sec-agenda"].includes(
-          initialTabId
-        )
-    ),
+    sec: false,
     trPredef: initialTabId === "tr-predefinicoes",
     ebd: initialTabId === "ebd-portal",
     cantina: initialTabId === "extra-cantina",
@@ -364,7 +370,6 @@ export const ChurchLegacyShell = ({
     membro: initialTabId === "extra-membro",
   }));
 
-  const [lastSecSection, setLastSecSection] = useState<SecretariatSection>("dashboard");
   const [collapsed, setCollapsed] = useState(false);
   const [mobileOpen, setMobileOpen] = useState(false);
   const [floatingMenu, setFloatingMenu] = useState<FloatingMenuKind>(null);
@@ -381,9 +386,7 @@ export const ChurchLegacyShell = ({
       setTabContextMenu(null);
 
       setMountedModules((prev) => ({
-        sec:
-          prev.sec ||
-          Boolean(SEC_SECTION_BY_TAB[tabId]),
+        sec: prev.sec,
         trPredef: prev.trPredef || tabId === "tr-predefinicoes",
         ebd: prev.ebd || tabId === "ebd-portal",
         cantina: prev.cantina || tabId === "extra-cantina",
@@ -391,9 +394,6 @@ export const ChurchLegacyShell = ({
         social: prev.social || tabId === "extra-social",
         membro: prev.membro || tabId === "extra-membro",
       }));
-
-      const secSec = SEC_SECTION_BY_TAB[tabId];
-      if (secSec) setLastSecSection(secSec);
     },
     [isTabAllowed]
   );
@@ -406,9 +406,6 @@ export const ChurchLegacyShell = ({
       if (activeTabId === tabId) {
         const fallback = next[idx] ?? next[idx - 1] ?? null;
         setActiveTabId(fallback);
-        if (fallback && SEC_SECTION_BY_TAB[fallback]) {
-          setLastSecSection(SEC_SECTION_BY_TAB[fallback]!);
-        }
       }
       return next;
     });
@@ -604,50 +601,29 @@ export const ChurchLegacyShell = ({
     },
   }));
 
-  const secCadastrosTiles: GridTileAction[] = [
-    {
-      key: "sec-pessoas",
-      label: "Pessoas / Membros",
-      icon: <Users className="h-7 w-7 text-slate-700" />,
-      onClick: () => openOrFocusTab("sec-pessoas"),
-    },
-    {
-      key: "sec-igrejas",
-      label: "Igrejas / Congregações",
-      icon: <Building2 className="h-7 w-7 text-slate-700" />,
-      onClick: () => openOrFocusTab("sec-igrejas"),
-    },
-    {
-      key: "sec-documentos",
-      label: "Emissão de Documentos",
-      icon: <FileBadge2 className="h-7 w-7 text-slate-700" />,
-      onClick: () => openOrFocusTab("sec-documentos"),
-    },
-    {
-      key: "sec-agenda",
-      label: "Agenda Pastoral",
-      icon: <CalendarDays className="h-7 w-7 text-slate-700" />,
-      onClick: () => openOrFocusTab("sec-agenda"),
-    },
-  ];
+  const activeSecGroup: SecretariatGroupId | null =
+    floatingMenu && floatingMenu.startsWith("secg-")
+      ? (floatingMenu.slice(5) as SecretariatGroupId)
+      : null;
+  const activeSecGroupMeta = SECRETARIAT_GROUPS.find((g) => g.id === activeSecGroup);
 
-  const secReportLinks: ReportLinkAction[] = [
-    {
-      key: "sec-r-1",
-      label: "1 - Aniversariantes",
-      onClick: () => openOrFocusTab("sec-rel-aniversariantes"),
-    },
-    {
-      key: "sec-r-2",
-      label: "2 - Aniversariantes do Dia",
-      onClick: () => openOrFocusTab("sec-rel-aniv-dia"),
-    },
-    {
-      key: "sec-r-3",
-      label: "3 - Emissão de Cartas & Certificados",
-      onClick: () => openOrFocusTab("sec-documentos"),
-    },
-  ];
+  const secCadastrosTiles: GridTileAction[] = activeSecGroup
+    ? screensOfGroup(activeSecGroup).map((sc) => {
+        const Icon = activeSecGroupMeta?.icon ?? FolderKanban;
+        return {
+          key: sc.id,
+          label: sc.menuLabel,
+          icon: <Icon className="h-7 w-7 text-slate-700" />,
+          onClick: () => openOrFocusTab(sc.id),
+        };
+      })
+    : [];
+
+  const secReportLinks: ReportLinkAction[] = screensOfGroup("relatorios").map((sc) => ({
+    key: sc.id,
+    label: sc.menuLabel,
+    onClick: () => openOrFocusTab(sc.id),
+  }));
 
   const departmentTiles: GridTileAction[] = [
     ...(enabledChurchModules.includes("igreja_cantina")
@@ -691,13 +667,6 @@ export const ChurchLegacyShell = ({
         ]
       : []),
   ];
-
-  const activeSecSection: SecretariatSection =
-    (activeTabId ? SEC_SECTION_BY_TAB[activeTabId] : undefined) ?? lastSecSection;
-
-  const isSecCrudVisible = Boolean(
-    activeTabId && SEC_SECTION_BY_TAB[activeTabId]
-  );
 
   const sidebarTitle =
     sidebarScope === "financeiro"
@@ -859,18 +828,28 @@ export const ChurchLegacyShell = ({
                 <LayoutDashboard className="h-4 w-4 shrink-0" />
                 {!collapsed && <span className="truncate">Dashboard</span>}
               </button>
-              <button
-                type="button"
-                onClick={() => setFloatingMenu("sec-cadastros")}
-                className={`w-full flex items-center gap-2.5 px-2.5 py-2 rounded transition-colors text-left ${
-                  floatingMenu === "sec-cadastros"
-                    ? "bg-[#32465a] text-white font-medium"
-                    : "text-slate-300 hover:bg-white/10 hover:text-white"
-                }`}
-              >
-                <FolderKanban className="h-4 w-4 shrink-0" />
-                {!collapsed && <span className="truncate">Cadastros</span>}
-              </button>
+              {SECRETARIAT_GROUPS.filter((g) => g.id !== "dashboard" && g.id !== "relatorios").map((g) => {
+                const Icon = g.icon;
+                const groupScreens = screensOfGroup(g.id);
+                const single = groupScreens.length === 1 ? groupScreens[0] : null;
+                const isOn = single ? activeTabId === single.id : floatingMenu === `secg-${g.id}`;
+                return (
+                  <button
+                    key={g.id}
+                    type="button"
+                    title={g.label}
+                    onClick={() => (single ? openOrFocusTab(single.id) : setFloatingMenu(`secg-${g.id}`))}
+                    className={`w-full flex items-center gap-2.5 px-2.5 py-2 rounded transition-colors text-left ${
+                      isOn
+                        ? "bg-[#32465a] text-white font-medium"
+                        : "text-slate-300 hover:bg-white/10 hover:text-white"
+                    }`}
+                  >
+                    <Icon className="h-4 w-4 shrink-0" />
+                    {!collapsed && <span className="truncate">{g.label}</span>}
+                  </button>
+                );
+              })}
               <button
                 type="button"
                 onClick={() => setFloatingMenu("sec-relatorios")}
@@ -1249,6 +1228,12 @@ export const ChurchLegacyShell = ({
           clientName={contract.clientName}
           moduleLevel={treasuryLevel}
         >
+          <SecretariatScope
+            enabled={hasSecretariat}
+            contractId={contract.id}
+            clientName={contract.clientName}
+            moduleLevel={secretariatLevel}
+          >
           <main className="flex-1 overflow-auto bg-[#eef2f6]">
             {activeTabId === null && (
               <div className="p-6 max-w-4xl mx-auto space-y-4">
@@ -1295,22 +1280,18 @@ export const ChurchLegacyShell = ({
               </div>
             )}
 
-            {/* Secretaria CRUD + Dashboard */}
-            {mountedModules.sec && hasSecretariat && (
-              <div className={isSecCrudVisible ? "block" : "hidden"}>
-                <ChurchSecretariatPreview
-                  embedded
-                  contractId={contract.id}
-                  clientName={contract.clientName}
-                  activeSection={activeSecSection}
-                  onChangeSection={(sec) => {
-                    setLastSecSection(sec);
-                    openOrFocusTab(SEC_TAB_BY_SECTION[sec]);
-                  }}
-                  moduleLevel={secretariatLevel}
-                />
-              </div>
-            )}
+            {/* Secretaria — suíte completa (cada tela abre como aba MDI) */}
+            {hasSecretariat &&
+              openTabs
+                .filter((tabId) => Boolean(getSecretariatScreen(tabId)))
+                .map((tabId) => (
+                  <div key={tabId} className={activeTabId === tabId ? "block" : "hidden"}>
+                    <SecretariatScreenHost
+                      screenId={tabId}
+                      onOpenScreen={(id) => openOrFocusTab(id as LegacyTabId)}
+                    />
+                  </div>
+                ))}
 
             {/* Secretaria Relatórios */}
             {openTabs.includes("sec-rel-aniversariantes") && (
@@ -1468,6 +1449,7 @@ export const ChurchLegacyShell = ({
               </div>
             )}
           </main>
+          </SecretariatScope>
 
           {/* Camada de Modais Flutuantes (Bancos, Departamentos, Documentos, Extrato, Carnê, Encerramento, Estorno, Contagem Ofertas) */}
           {activeModal === "bancos" && <BanksModal onClose={() => setActiveModal(null)} />}
@@ -1533,8 +1515,8 @@ export const ChurchLegacyShell = ({
           >
             <div className="bg-[#e5e9ef] border-b border-slate-300 px-3 py-2 flex items-center justify-between">
               <span className="text-xs font-bold text-slate-800">
-                {floatingMenu === "sec-cadastros"
-                  ? "Secretaria / Cadastros"
+                {activeSecGroup
+                  ? `Secretaria / ${activeSecGroupMeta?.label ?? "Cadastros"}`
                   : floatingMenu === "sec-relatorios"
                   ? "Secretaria / Relatórios"
                   : floatingMenu === "fin-cadastros"
@@ -1576,7 +1558,7 @@ export const ChurchLegacyShell = ({
               </div>
             ) : (
               <div className="p-6 grid grid-cols-2 sm:grid-cols-4 gap-4 bg-white max-h-[75vh] overflow-y-auto">
-                {(floatingMenu === "sec-cadastros"
+                {(activeSecGroup
                   ? secCadastrosTiles
                   : floatingMenu === "fin-cadastros"
                   ? finCadastrosTiles

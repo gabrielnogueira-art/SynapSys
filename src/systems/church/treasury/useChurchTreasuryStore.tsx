@@ -1,3 +1,4 @@
+import { resolveMemberDirectory } from "@/systems/church/secretariat/secretariatMembersRepo";
 import {
   createContext,
   ReactNode,
@@ -215,12 +216,10 @@ export const ChurchTreasuryProvider = ({
     setStore(normalized);
 
     // Parse members
-    const rawMem = memRes.data?.data;
-    const memArr: TreasuryMemberRecord[] = Array.isArray(rawMem)
-      ? (rawMem as unknown as TreasuryMemberRecord[])
-      : rawMem && typeof rawMem === "object" && Array.isArray((rawMem as { members?: unknown[] }).members)
-      ? ((rawMem as unknown as { members: TreasuryMemberRecord[] }).members)
-      : [];
+    const memArr = await resolveMemberDirectory<TreasuryMemberRecord>(
+      contractId,
+      memRes.data?.data ?? null
+    );
     setMembers(memArr);
 
     // Parse units

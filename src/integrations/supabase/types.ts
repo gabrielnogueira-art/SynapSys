@@ -14,6 +14,162 @@ export type Database = {
   }
   public: {
     Tables: {
+      church_secretariat_members: {
+        Row: {
+          birth_date: string | null
+          city: string | null
+          congregation: string
+          contract_id: string
+          cpf: string | null
+          created_at: string
+          email: string | null
+          gender: string | null
+          id: string
+          marital_status: string | null
+          matricula: number | null
+          name: string
+          payload: NonNullable<Json>
+          person_category: string
+          phone: string | null
+          profession: string | null
+          role: string
+          state: string | null
+          status: string
+          updated_at: string
+        }
+        ComputedFields: never
+        Insert: {
+          birth_date?: string | null
+          city?: string | null
+          congregation?: string
+          contract_id: string
+          cpf?: string | null
+          created_at?: string
+          email?: string | null
+          gender?: string | null
+          id: string
+          marital_status?: string | null
+          matricula?: number | null
+          name: string
+          payload?: NonNullable<Json>
+          person_category?: string
+          phone?: string | null
+          profession?: string | null
+          role?: string
+          state?: string | null
+          status?: string
+          updated_at?: string
+        }
+        Update: {
+          birth_date?: string | null
+          city?: string | null
+          congregation?: string
+          contract_id?: string
+          cpf?: string | null
+          created_at?: string
+          email?: string | null
+          gender?: string | null
+          id?: string
+          marital_status?: string | null
+          matricula?: number | null
+          name?: string
+          payload?: NonNullable<Json>
+          person_category?: string
+          phone?: string | null
+          profession?: string | null
+          role?: string
+          state?: string | null
+          status?: string
+          updated_at?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "church_secretariat_members_contract_id_fkey"
+            columns: ["contract_id"]
+            isOneToOne: false
+            referencedRelation: "platform_contracts"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      church_secretariat_units: {
+        Row: {
+          address: string | null
+          cep: string | null
+          city: string | null
+          cnpj: string | null
+          code: string
+          contract_id: string
+          email: string | null
+          foundation_date: string | null
+          headquarters_name: string | null
+          hierarchy: string
+          id: string
+          latitude: number | null
+          longitude: number | null
+          name: string
+          payload: NonNullable<Json>
+          phone: string | null
+          sector_regional: string | null
+          state: string | null
+          status: string
+          updated_at: string
+        }
+        ComputedFields: never
+        Insert: {
+          address?: string | null
+          cep?: string | null
+          city?: string | null
+          cnpj?: string | null
+          code?: string
+          contract_id: string
+          email?: string | null
+          foundation_date?: string | null
+          headquarters_name?: string | null
+          hierarchy?: string
+          id: string
+          latitude?: number | null
+          longitude?: number | null
+          name: string
+          payload?: NonNullable<Json>
+          phone?: string | null
+          sector_regional?: string | null
+          state?: string | null
+          status?: string
+          updated_at?: string
+        }
+        Update: {
+          address?: string | null
+          cep?: string | null
+          city?: string | null
+          cnpj?: string | null
+          code?: string
+          contract_id?: string
+          email?: string | null
+          foundation_date?: string | null
+          headquarters_name?: string | null
+          hierarchy?: string
+          id?: string
+          latitude?: number | null
+          longitude?: number | null
+          name?: string
+          payload?: NonNullable<Json>
+          phone?: string | null
+          sector_regional?: string | null
+          state?: string | null
+          status?: string
+          updated_at?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "church_secretariat_units_contract_id_fkey"
+            columns: ["contract_id"]
+            isOneToOne: false
+            referencedRelation: "platform_contracts"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
       classes: {
         Row: {
           congregation_id: string | null

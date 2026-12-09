@@ -469,7 +469,7 @@ export function PrayerRequestsTab() {
                       className="h-7 w-7 text-destructive"
                       onClick={(e) => {
                         e.stopPropagation();
-                        void deletePrayerRequest(r.id);
+                        if (window.confirm("Excluir este pedido de oração?")) void deletePrayerRequest(r.id);
                       }}
                     >
                       <Trash2 className="h-3.5 w-3.5" />
@@ -628,7 +628,7 @@ export function PastoralAttendanceTab() {
                       className="h-7 w-7 text-destructive"
                       onClick={(e) => {
                         e.stopPropagation();
-                        void deletePastoralAppointment(a.id);
+                        if (window.confirm("Excluir este atendimento pastoral?")) void deletePastoralAppointment(a.id);
                       }}
                     >
                       <Trash2 className="h-3.5 w-3.5" />

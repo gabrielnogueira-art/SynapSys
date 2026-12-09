@@ -49,6 +49,11 @@ CREATE TABLE IF NOT EXISTS public.church_secretariat_members (
   PRIMARY KEY (contract_id, id)
 );
 
+GRANT SELECT, INSERT, UPDATE, DELETE ON public.church_secretariat_units TO authenticated;
+GRANT ALL ON public.church_secretariat_units TO service_role;
+GRANT SELECT, INSERT, UPDATE, DELETE ON public.church_secretariat_members TO authenticated;
+GRANT ALL ON public.church_secretariat_members TO service_role;
+
 CREATE INDEX IF NOT EXISTS idx_church_secretariat_members_contract_mat
   ON public.church_secretariat_members (contract_id, matricula);
 

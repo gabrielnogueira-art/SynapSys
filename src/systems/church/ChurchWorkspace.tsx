@@ -26,7 +26,11 @@ import { Button } from "@/components/ui/button";
 import { ChurchModuleId, ContractOverrides, ModuleId, PlatformContract } from "@/platform/types";
 import { EbdPortal } from "@/systems/ebd/EbdPortal";
 import { ModernTreasuryArea, ModernTreasuryWorkspace } from "@/systems/church/treasury/ModernTreasuryWorkspace";
-import { ChurchSecretariatPreview, SecretariatSection } from "@/systems/church/ChurchSecretariatPreview";
+import {
+  ModernSecretariatSuite,
+  SECRETARIAT_GROUPS,
+  SecretariatGroupId,
+} from "@/systems/church/secretariat/SecretariatSuite";
 import { ChurchOverviewPanel } from "@/systems/church/ChurchOverviewPanel";
 import { ChurchLegacyShell } from "@/systems/church/ChurchLegacyShell";
 import {
@@ -98,7 +102,7 @@ export const ChurchWorkspace = ({ contract, overrides, initialArea }: ChurchWork
       : enabledChurchModules[0] ?? "igreja_ebd";
 
   const [activeArea, setActiveArea] = useState<AreaKey>(defaultArea);
-  const [secSection, setSecSection] = useState<SecretariatSection>("dashboard");
+  const [secGroup, setSecGroup] = useState<SecretariatGroupId>("dashboard");
   const [treasurySection, setTreasurySection] = useState<ModernTreasuryArea>("lancamento");
   const [layoutMode, setLayoutMode] = useState<"moderno" | "legado">(() => {
     try {
@@ -207,41 +211,16 @@ export const ChurchWorkspace = ({ contract, overrides, initialArea }: ChurchWork
     if (effectiveArea === "igreja_secretaria") {
       return [
         ...items,
-        {
-          id: "sec-dash",
-          label: "Dashboard",
-          icon: <LayoutDashboard className="h-4 w-4" />,
-          active: secSection === "dashboard",
-          onClick: () => setSecSection("dashboard"),
-        },
-        {
-          id: "sec-pessoas",
-          label: "Pessoas / Membros",
-          icon: <Users className="h-4 w-4" />,
-          active: secSection === "pessoas",
-          onClick: () => setSecSection("pessoas"),
-        },
-        {
-          id: "sec-igrejas",
-          label: "Igrejas / Congregações",
-          icon: <Building2 className="h-4 w-4" />,
-          active: secSection === "igrejas",
-          onClick: () => setSecSection("igrejas"),
-        },
-        {
-          id: "sec-docs",
-          label: "Emissão de Documentos",
-          icon: <FileBadge2 className="h-4 w-4" />,
-          active: secSection === "documentos",
-          onClick: () => setSecSection("documentos"),
-        },
-        {
-          id: "sec-agenda",
-          label: "Agenda Pastoral",
-          icon: <CalendarDays className="h-4 w-4" />,
-          active: secSection === "agenda",
-          onClick: () => setSecSection("agenda"),
-        },
+        ...SECRETARIAT_GROUPS.map((g) => {
+          const Icon = g.icon;
+          return {
+            id: `sec-group-${g.id}`,
+            label: g.label,
+            icon: <Icon className="h-4 w-4" />,
+            active: secGroup === g.id,
+            onClick: () => setSecGroup(g.id),
+          };
+        }),
       ];
     }
 
@@ -355,7 +334,7 @@ export const ChurchWorkspace = ({ contract, overrides, initialArea }: ChurchWork
     showOverview,
     effectiveArea,
     enabledChurchModules,
-    secSection,
+    secGroup,
     treasurySection,
     treasuryLevel,
     navigate,
@@ -462,11 +441,11 @@ export const ChurchWorkspace = ({ contract, overrides, initialArea }: ChurchWork
             />
           )}
           {effectiveArea === "igreja_secretaria" && (
-            <ChurchSecretariatPreview
+<ModernSecretariatSuite
               contractId={contract.id}
               clientName={contract.clientName}
-              activeSection={secSection}
-              onChangeSection={setSecSection}
+              activeGroup={secGroup}
+              onChangeGroup={setSecGroup}
               moduleLevel={secretariatLevel}
             />
           )}

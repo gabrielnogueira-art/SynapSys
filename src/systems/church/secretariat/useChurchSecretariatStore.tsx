@@ -32,6 +32,13 @@ import {
   ParsedMembrosWebRow,
 } from "./membrosWebImporter";
 import {
+  deleteSecretariatMembers,
+  diffMembers,
+  fetchAllSecretariatMembers,
+  SaveProgress,
+  upsertSecretariatMembers,
+} from "./secretariatMembersRepo";
+import {
   AuxCatalogItem,
   AuxCatalogKey,
   ChurchServiceScheduleItem,
@@ -56,6 +63,8 @@ interface ChurchSecretariatContextValue {
   isAdmin: boolean;
   loading: boolean;
   saving: boolean;
+  /** Progresso de gravações grandes em lotes (importações); null quando ocioso. */
+  saveProgress: SaveProgress | null;
   error: string | null;
   store: SecretariatFullStoreData;
   units: FullChurchUnit[];
@@ -146,6 +155,11 @@ export const ChurchSecretariatProvider = ({
   const storeRevRef = useRef<string | null>(null);
   const unitsRevRef = useRef<string | null>(null);
   const lockRef = useRef(false);
+  // Pessoas gravadas na camada relacional (uma linha por pessoa), por identidade de referência.
+  const persistedMembersRef = useRef<Map<string, FullSecretariatMember>>(new Map());
+  const relationalRef = useRef(true);
+  const legacyBlobMembersRef = useRef(false);
+  const [saveProgress, setSaveProgress] = useState<SaveProgress | null>(null);
 
   const operatorInfo = useMemo(
     () => ({
@@ -158,36 +172,74 @@ export const ChurchSecretariatProvider = ({
     [session, access]
   );
 
+  const fetchState = useCallback(async () => {
+    const [blobRes, relRes] = await Promise.all([
+      supabase
+        .from("platform_module_data")
+        .select("module_key, data, updated_at")
+        .eq("contract_id", contractId)
+        .in("module_key", ["church_members", "church_units"]),
+      fetchAllSecretariatMembers(contractId),
+    ]);
+    if (blobRes.error) return { error: blobRes.error.message } as const;
+
+    const rows = blobRes.data ?? [];
+    const unitsRow = rows.find((r) => r.module_key === "church_units");
+    const membersRow = rows.find((r) => r.module_key === "church_members");
+    const loadedUnits = normalizeFullUnits(unitsRow?.data);
+    let loadedStore = normalizeFullSecretariatData(membersRow?.data, loadedUnits);
+
+    const persisted = new Map<string, FullSecretariatMember>();
+    const relationalOk = !relRes.error;
+    let legacyBlobMembers = false;
+    if (relationalOk && relRes.members.length > 0) {
+      const members = relRes.members
+        .map((m) => ({ ...m, personCategory: m.personCategory ?? ("membro" as const) }))
+        .sort((a, b) => (b.matricula ?? -1) - (a.matricula ?? -1));
+      const maxM = members.reduce((mx, m) => Math.max(mx, m.matricula ?? 0), 0);
+      loadedStore = {
+        ...loadedStore,
+        members,
+        nextMatricula: Math.max(loadedStore.nextMatricula, maxM + 1),
+      };
+      members.forEach((m) => persisted.set(m.id, m));
+    } else if (loadedStore.members.length > 0) {
+      // Dados antigos ainda no registro único do módulo: migram para linhas na próxima gravação.
+      legacyBlobMembers = true;
+    }
+
+    return {
+      error: null,
+      store: loadedStore,
+      units: loadedUnits,
+      storeRev: membersRow?.updated_at ?? null,
+      unitsRev: unitsRow?.updated_at ?? null,
+      persisted,
+      relationalOk,
+      legacyBlobMembers,
+    } as const;
+  }, [contractId]);
+
   const loadAll = useCallback(async () => {
     setLoading(true);
     setError(null);
-    const { data, error: err } = await supabase
-      .from("platform_module_data")
-      .select("module_key, data, updated_at")
-      .eq("contract_id", contractId)
-      .in("module_key", ["church_members", "church_units"]);
-
-    if (err) {
-      setError(err.message);
+    const st = await fetchState();
+    if (st.error !== null) {
+      setError(st.error);
       setLoading(false);
       return;
     }
-
-    const rows = data ?? [];
-    const unitsRow = rows.find((r) => r.module_key === "church_units");
-    const membersRow = rows.find((r) => r.module_key === "church_members");
-
-    const loadedUnits = normalizeFullUnits(unitsRow?.data);
-    unitsRevRef.current = unitsRow?.updated_at ?? null;
-    unitsRef.current = loadedUnits;
-    setUnits(loadedUnits);
-
-    const loadedStore = normalizeFullSecretariatData(membersRow?.data, loadedUnits);
-    storeRevRef.current = membersRow?.updated_at ?? null;
-    storeRef.current = loadedStore;
-    setStore(loadedStore);
+    unitsRevRef.current = st.unitsRev;
+    unitsRef.current = st.units;
+    setUnits(st.units);
+    storeRevRef.current = st.storeRev;
+    storeRef.current = st.store;
+    persistedMembersRef.current = st.persisted;
+    relationalRef.current = st.relationalOk;
+    legacyBlobMembersRef.current = st.legacyBlobMembers;
+    setStore(st.store);
     setLoading(false);
-  }, [contractId]);
+  }, [fetchState]);
 
   useEffect(() => {
     void loadAll();
@@ -244,6 +296,22 @@ export const ChurchSecretariatProvider = ({
       }
       lockRef.current = true;
       setSaving(true);
+
+      const resync = async () => {
+        const st = await fetchState();
+        if (st.error !== null) return false;
+        unitsRevRef.current = st.unitsRev;
+        unitsRef.current = st.units;
+        setUnits(st.units);
+        storeRevRef.current = st.storeRev;
+        storeRef.current = st.store;
+        persistedMembersRef.current = st.persisted;
+        relationalRef.current = st.relationalOk;
+        legacyBlobMembersRef.current = st.legacyBlobMembers;
+        setStore(st.store);
+        return true;
+      };
+
       try {
         for (let attempt = 0; attempt < 2; attempt++) {
           const base = storeRef.current;
@@ -252,35 +320,78 @@ export const ChurchSecretariatProvider = ({
             ...rawNext,
             catalogs: deriveLegacySecretariatCatalogs(rawNext.auxCatalogs, rawNext.catalogs, unitsRef.current),
           };
-          const res = await persistModuleKey("church_members", next, storeRevRef.current);
+          const useRelational = relationalRef.current;
+
+          // 1) Pessoas: grava apenas as linhas alteradas, em lotes.
+          if (useRelational) {
+            const { upserts, deletes } = diffMembers(persistedMembersRef.current, next.members);
+            if (upserts.length > 0) {
+              const big = upserts.length > 400;
+              if (big) setSaveProgress({ done: 0, total: upserts.length });
+              const upErr = await upsertSecretariatMembers(
+                contractId,
+                upserts,
+                big ? setSaveProgress : undefined
+              );
+              if (upErr) {
+                toast({ variant: "destructive", title: "Erro ao salvar pessoas", description: upErr });
+                await resync();
+                return false;
+              }
+            }
+            if (deletes.length > 0) {
+              const delErr = await deleteSecretariatMembers(contractId, deletes);
+              if (delErr) {
+                toast({ variant: "destructive", title: "Erro ao excluir pessoas", description: delErr });
+                await resync();
+                return false;
+              }
+            }
+            persistedMembersRef.current = new Map(next.members.map((m) => [m.id, m]));
+          }
+
+          // 2) Demais dados da Secretaria (catálogos, agenda, documentos etc.) com checagem de revisão.
+          const otherChanged =
+            !useRelational ||
+            legacyBlobMembersRef.current ||
+            storeRevRef.current === null ||
+            (Object.keys(next) as Array<keyof SecretariatFullStoreData>).some((k) => {
+              if (k === "members") return false;
+              if (k === "catalogs") return JSON.stringify(next.catalogs) !== JSON.stringify(base.catalogs);
+              return next[k] !== base[k];
+            });
+
+          const res = otherChanged
+            ? await persistModuleKey(
+                "church_members",
+                useRelational ? { ...next, members: [], membersStorage: "relational" } : next,
+                storeRevRef.current
+              )
+            : { ok: true as const, newRev: storeRevRef.current, conflict: false, error: undefined };
+
           if (res.ok) {
             storeRevRef.current = res.newRev;
             storeRef.current = next;
+            legacyBlobMembersRef.current = false;
             setStore(next);
             if (toastTitle) toast({ title: toastTitle });
             return true;
           }
           if (res.conflict && attempt === 0) {
-            const { data } = await supabase
-              .from("platform_module_data")
-              .select("data, updated_at")
-              .eq("contract_id", contractId)
-              .eq("module_key", "church_members")
-              .maybeSingle();
-            storeRef.current = normalizeFullSecretariatData(data?.data, unitsRef.current);
-            storeRevRef.current = data?.updated_at ?? null;
-            continue;
+            if (await resync()) continue;
           }
           toast({ variant: "destructive", title: "Erro ao salvar Secretaria", description: res.error || "Conflito de concorrência." });
+          await resync();
           return false;
         }
         return false;
       } finally {
+        setSaveProgress(null);
         setSaving(false);
         lockRef.current = false;
       }
     },
-    [canWrite, contractId, persistModuleKey, toast]
+    [canWrite, contractId, fetchState, persistModuleKey, toast]
   );
 
   const mutateUnits = useCallback(
@@ -901,6 +1012,7 @@ export const ChurchSecretariatProvider = ({
       isAdmin,
       loading,
       saving,
+      saveProgress,
       error,
       store,
       units,
@@ -948,6 +1060,7 @@ export const ChurchSecretariatProvider = ({
       isAdmin,
       loading,
       saving,
+      saveProgress,
       error,
       store,
       units,

@@ -1,3 +1,4 @@
+import { resolveMemberDirectory } from "@/systems/church/secretariat/secretariatMembersRepo";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { useContractModuleData } from "@/platform/useContractModuleData";
 import { supabase } from "@/integrations/supabase/client";
@@ -382,11 +383,8 @@ export const ChurchTreasuryPreview = ({
         if (err || !rows || !active) return;
         for (const r of rows) {
           if (r.module_key === "church_members") {
-            const rawMembers = Array.isArray(r.data)
-              ? (r.data as unknown as MemberLookup[])
-              : Array.isArray((r.data as unknown as { members?: MemberLookup[] })?.members)
-              ? (r.data as unknown as { members: MemberLookup[] }).members
-              : [];
+            const rawMembers = await resolveMemberDirectory<MemberLookup>(contractId, r.data);
+            if (!active) return;
             setMemberDirectory(rawMembers);
           } else if (r.module_key === "church_units" && Array.isArray(r.data)) {
             setUnitNames(

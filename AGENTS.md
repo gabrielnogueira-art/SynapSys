@@ -13,3 +13,6 @@
 - Linked ministry and contract branding synchronize bidirectionally through depth-guarded triggers so either editor updates the same identity.
 - Real contract accounts are provisioned only through authenticated administrative edge functions; church managers additionally receive the linked ministry role.
 - User-affiliation getters, has_role, headquarters/regional deletion checks and congregation-structure management checks accept only the caller's auth.uid(); verified service-role calls may evaluate another identity to preserve protected administrative workflows.
+- Secretariat people are stored one row per person in a contract-scoped relational table and written as changed-row batches; the module record keeps only catalogs and workflow data, so large imports never ship the whole base in one payload.
+- Secretariat screens are registered once in a shared screen registry consumed by both the legacy MDI shell and the modern workspace, so a new screen appears in both layouts without duplicated wiring.
+- Customer-specific presets (e.g. a church's congregation list) are applied only by an explicit, confirmed action inside the active contract; defaults for new contracts stay empty.

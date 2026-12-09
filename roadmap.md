@@ -22,3 +22,11 @@
 - [x] Manage real contract accounts with server-side authorization and active membership checks.
 - [x] Verify permission rules and signed-out desktop/mobile entry flows; confirm seeded contracts/memberships and error-free builds.
 - [ ] Validate authenticated save/reload, new-account creation and cross-contract UI end-to-end: external Supabase has no managed test session.
+
+# Secretaria Eclesiástica (igreja_secretaria)
+- [x] Bring the Secretariat core, screens and migration from the synced Drive folder; apply the migration (with table grants) to Supabase.
+- [x] Integrate all Secretariat screens in the legacy MDI shell and the modern workspace through a shared registry; dashboard reads the store.
+- [x] Store people one row per person with batched writes; Treasury lookups read the same base.
+- [x] Confirmation before every delete/cancel/reject in Secretariat screens.
+- [ ] Signed-in check of save/reload, RLS as a real contract user and the real AD Campos import: no signed-in test session is available for this backend; needs the owner to run it.
+

@@ -382,7 +382,8 @@ export function mergeImportedMembersBatch(
     if (m.matricula && m.matricula > 0) byMatricula.set(m.matricula, idx);
     const digits = (m.cpf || "").replace(/\D/g, "");
     if (digits.length === 11) byCpf.set(digits, idx);
-    return { ...m };
+    // Mantém a referência: só pessoas realmente alteradas são regravadas na camada relacional.
+    return m;
   });
 
   let maxMatricula = result.reduce((mx, m) => Math.max(mx, m.matricula || 0), 0);

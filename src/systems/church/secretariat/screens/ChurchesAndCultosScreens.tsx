@@ -874,7 +874,9 @@ export function CultosScreen({ asModal = false, onClose }: { asModal?: boolean; 
                         size="icon"
                         variant="ghost"
                         className="h-7 w-7 text-destructive"
-                        onClick={() => void deleteCulto(c.id)}
+                        onClick={() => {
+                          if (window.confirm("Excluir este culto? Esta ação não pode ser desfeita.")) void deleteCulto(c.id);
+                        }}
                       >
                         <Trash2 className="h-3.5 w-3.5" />
                       </Button>

@@ -1166,7 +1166,9 @@ export function OccurrenceSchedulingTab() {
                       size="sm"
                       variant="ghost"
                       className="h-7 text-xs text-destructive"
-                      onClick={() => void cancelScheduledOccurrence(s.id)}
+                      onClick={() => {
+                        if (window.confirm("Cancelar este agendamento de ocorrência?")) void cancelScheduledOccurrence(s.id);
+                      }}
                     >
                       Cancelar
                     </Button>
@@ -1857,6 +1859,7 @@ export function MembrosWebImporterTab() {
               <Button
                 size="sm"
                 variant="secondary"
+                className="h-auto whitespace-normal text-left py-2"
                 disabled={!canWrite || saving}
                 onClick={async () => {
                   if (

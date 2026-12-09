@@ -281,7 +281,9 @@ export function ExternalPanelTab() {
                         size="sm"
                         variant="ghost"
                         className="h-7 text-xs text-destructive"
-                        onClick={() => void rejectExternalSubmission(s.id)}
+                        onClick={() => {
+                          if (window.confirm("Rejeitar este cadastro externo?")) void rejectExternalSubmission(s.id);
+                        }}
                       >
                         <XCircle className="h-3.5 w-3.5 mr-1" /> Rejeitar
                       </Button>
@@ -518,7 +520,9 @@ export function PastoralAgendaTab() {
                 variant="ghost"
                 className="text-destructive mr-auto"
                 onClick={async () => {
-                  if (editing.id && (await deletePastoralEvent(editing.id))) setEditing(null);
+                  if (!editing.id) return;
+                  if (!window.confirm("Excluir este compromisso da agenda? Esta ação não pode ser desfeita.")) return;
+                  if (await deletePastoralEvent(editing.id)) setEditing(null);
                 }}
               >
                 <Trash2 className="h-4 w-4 mr-1" /> Excluir
