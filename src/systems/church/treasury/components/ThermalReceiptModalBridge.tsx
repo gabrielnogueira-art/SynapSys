@@ -123,8 +123,9 @@ export const AttachmentMetadataDialog = ({
       const pixAcc = store.checkingAccounts.find((a) => a.pixKey);
       const parsed = parsePixReceiptText(extracted.text, {
         churchName: store.defaults.churchHeader.churchName,
-        cnpj: store.defaults.churchHeader.cnpj || "",
+        churchCnpj: store.defaults.churchHeader.cnpj || "",
         pixKey: pixAcc?.pixKey || "",
+        pixKeyType: "cnpj",
         bankName: pixAcc?.bankName || "",
       });
       setAttachmentName(file.name);

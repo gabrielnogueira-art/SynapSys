@@ -217,16 +217,16 @@ export const ChurchTreasuryProvider = ({
     // Parse members
     const rawMem = memRes.data?.data;
     const memArr: TreasuryMemberRecord[] = Array.isArray(rawMem)
-      ? (rawMem as TreasuryMemberRecord[])
+      ? (rawMem as unknown as TreasuryMemberRecord[])
       : rawMem && typeof rawMem === "object" && Array.isArray((rawMem as { members?: unknown[] }).members)
-      ? ((rawMem as { members: TreasuryMemberRecord[] }).members)
+      ? ((rawMem as unknown as { members: TreasuryMemberRecord[] }).members)
       : [];
     setMembers(memArr);
 
     // Parse units
     const rawUnits = unitRes.data?.data;
     const unitArr: TreasuryUnitRecord[] = Array.isArray(rawUnits)
-      ? (rawUnits as TreasuryUnitRecord[])
+      ? (rawUnits as unknown as TreasuryUnitRecord[])
       : [];
     setUnits(unitArr);
 
@@ -405,7 +405,7 @@ export const ChurchTreasuryProvider = ({
         toast({
           variant: "destructive",
           title: "Período Contábil Encerrado",
-          description: `O caixa de "${congregation}" está encerrado até ${check.closedUntilDate
+          description: `O caixa de "${congregation}" está encerrado até ${check.closedUntil
             ?.split("-")
             .reverse()
             .join("/")}. Não são permitidas inclusões, edições ou exclusões com data igual ou anterior.`,

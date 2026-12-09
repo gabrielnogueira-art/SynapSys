@@ -1,0 +1,1215 @@
+import type {
+  AuxCatalogItem,
+  FullChurchUnit,
+  FullSecretariatMember,
+  IssuedDocumentRecord,
+  MemberOccurrenceRecord,
+  PersonTransferItem,
+  ScheduledOccurrenceItem,
+  SecretariatFullStoreData,
+  SecretariatReportNumber,
+} from "./secretariatTypes";
+import { SECRETARIAT_REPORT_TITLES } from "./secretariatTypes";
+
+export interface SecretariatReportFilters {
+  congregation?: string;
+  status?: string;
+  role?: string;
+  gender?: string;
+  maritalStatus?: string;
+  profession?: string;
+  neighborhood?: string;
+  city?: string;
+  state?: string;
+  month?: string;
+  year?: string;
+  dateFrom?: string;
+  dateTo?: string;
+  matriculaStart?: string;
+  matriculaEnd?: string;
+  ageStart?: string;
+  ageEnd?: string;
+  search?: string;
+  peopleTemplate?: string;
+  occurrenceName?: string;
+}
+
+export interface SecretariatReportTableResult {
+  reportNumber: SecretariatReportNumber;
+  title: string;
+  subtitle: string;
+  columns: string[];
+  rows: string[][];
+  summary: Array<{ label: string; value: string }>;
+  chartData?: Array<{ name: string; value: number; secondary?: number }>;
+  labelsData?: Array<{
+    name: string;
+    matricula?: number;
+    address: string;
+    neighborhoodCity: string;
+    cep: string;
+    congregation: string;
+  }>;
+}
+
+export function escapeHtmlSec(input: string | number | undefined | null): string {
+  return String(input ?? "")
+    .replace(/&/g, "&amp;")
+    .replace(/</g, "&lt;")
+    .replace(/>/g, "&gt;")
+    .replace(/"/g, "&quot;")
+    .replace(/'/g, "&#39;");
+}
+
+/**
+ * Neutraliza injeção de fórmulas em CSV/XLS (OWASP CSV Injection).
+ */
+export function sanitizeCsvCell(value: unknown): string {
+  let str = String(value ?? "").replace(/\r?\n/g, " ").trim();
+  if (/^[=+\-@\t\r]/.test(str)) {
+    str = `'${str}`;
+  }
+  if (str.includes(";") || str.includes('"') || str.includes(",")) {
+    return `"${str.replace(/"/g, '""')}"`;
+  }
+  return str;
+}
+
+export function buildCsvDocument(columns: string[], rows: string[][]): string {
+  const header = columns.map(sanitizeCsvCell).join(";");
+  const body = rows.map((r) => r.map(sanitizeCsvCell).join(";")).join("\n");
+  return `\uFEFF${header}\n${body}`;
+}
+
+export function formatIsoDateBr(iso?: string): string {
+  if (!iso) return "-";
+  const core = iso.slice(0, 10);
+  const m = core.match(/^(\d{4})-(\d{2})-(\d{2})$/);
+  if (!m) return iso;
+  return `${m[3]}/${m[2]}/${m[1]}`;
+}
+
+export function computeAgeYears(birthDate?: string, refDate = new Date()): number | null {
+  if (!birthDate) return null;
+  const m = birthDate.slice(0, 10).match(/^(\d{4})-(\d{2})-(\d{2})$/);
+  if (!m) return null;
+  const yr = Number(m[1]);
+  const mo = Number(m[2]) - 1;
+  const dy = Number(m[3]);
+  let age = refDate.getFullYear() - yr;
+  if (refDate.getMonth() < mo || (refDate.getMonth() === mo && refDate.getDate() < dy)) {
+    age--;
+  }
+  return age >= 0 && age <= 150 ? age : null;
+}
+
+/**
+ * Mescla dois cadastros duplicados (Manutenção de Pessoas):
+ * preserva `keepId`, absorve campos vazios, familiares, históricos, reuniões e anexos de `removeId`,
+ * e remove `removeId` da lista.
+ */
+export function mergeDuplicateMembers(
+  members: FullSecretariatMember[],
+  keepId: string,
+  removeId: string
+): { members: FullSecretariatMember[]; mergedMember: FullSecretariatMember | null } {
+  if (keepId === removeId) return { members, mergedMember: null };
+  const keeper = members.find((m) => m.id === keepId);
+  const dup = members.find((m) => m.id === removeId);
+  if (!keeper || !dup) return { members, mergedMember: null };
+
+  const pick = <T,>(a: T | undefined, b: T | undefined): T | undefined =>
+    a !== undefined && a !== "" ? a : b;
+
+  const dedupeById = <T extends { id: string }>(a?: T[], b?: T[]): T[] => {
+    const map = new Map<string, T>();
+    (a ?? []).forEach((x) => map.set(x.id, x));
+    (b ?? []).forEach((x) => {
+      if (!map.has(x.id)) map.set(x.id, x);
+    });
+    return [...map.values()];
+  };
+
+  const merged: FullSecretariatMember = {
+    ...dup,
+    ...keeper,
+    id: keeper.id,
+    matricula: keeper.matricula ?? dup.matricula,
+    name: keeper.name || dup.name,
+    phone: pick(keeper.phone, dup.phone) || "",
+    email: pick(keeper.email, dup.email),
+    cpf: pick(keeper.cpf, dup.cpf),
+    rg: pick(keeper.rg, dup.rg),
+    birthDate: pick(keeper.birthDate, dup.birthDate),
+    gender: pick(keeper.gender, dup.gender),
+    maritalStatus: pick(keeper.maritalStatus, dup.maritalStatus),
+    profession: pick(keeper.profession, dup.profession),
+    address: pick(keeper.address, dup.address),
+    neighborhood: pick(keeper.neighborhood, dup.neighborhood),
+    city: pick(keeper.city, dup.city),
+    state: pick(keeper.state, dup.state),
+    cep: pick(keeper.cep, dup.cep),
+    spouseName: pick(keeper.spouseName, dup.spouseName),
+    marriageDate: pick(keeper.marriageDate, dup.marriageDate),
+    baptismDate: pick(keeper.baptismDate, dup.baptismDate),
+    fatherName: pick(keeper.fatherName, dup.fatherName),
+    motherName: pick(keeper.motherName, dup.motherName),
+    educationLevel: pick(keeper.educationLevel, dup.educationLevel),
+    familyLinks: dedupeById(keeper.familyLinks, dup.familyLinks),
+    occurrences: dedupeById(keeper.occurrences, dup.occurrences),
+    meetingsEvents: dedupeById(keeper.meetingsEvents, dup.meetingsEvents),
+    attachments: dedupeById(keeper.attachments, dup.attachments),
+    functions: [...new Set([...(keeper.functions ?? []), ...(dup.functions ?? [])])],
+    groups: [...new Set([...(keeper.groups ?? []), ...(dup.groups ?? [])])],
+    notes: [keeper.notes, dup.notes, `Cadastro mesclado com #${dup.matricula ?? dup.id} (${dup.name})`]
+      .filter(Boolean)
+      .join(" | "),
+    updatedAt: new Date().toISOString(),
+  };
+
+  return {
+    members: members
+      .filter((m) => m.id !== removeId)
+      .map((m) => (m.id === keepId ? merged : m)),
+    mergedMember: merged,
+  };
+}
+
+/**
+ * Confirma um agendamento de ocorrência:
+ * - Registra no histórico de ocorrências do membro
+ * - Se `occurrenceType === "Saída"`, altera status para "Inativo"
+ * - Se `occurrenceType === "Entrada"`, altera status para "Ativo"
+ * - Se o item no catálogo `ocorrencias` tiver `promoteToRole`, atualiza o `role` (cargo) do membro!
+ */
+export function applyOccurrenceConfirmation(
+  members: FullSecretariatMember[],
+  scheduled: ScheduledOccurrenceItem[],
+  scheduleId: string,
+  ocorrenciasCatalog: AuxCatalogItem[],
+  confirmedBy: string
+): {
+  members: FullSecretariatMember[];
+  scheduledOccurrences: ScheduledOccurrenceItem[];
+  updatedMember: FullSecretariatMember | null;
+} {
+  const target = scheduled.find((s) => s.id === scheduleId);
+  if (!target || target.status !== "pendente") {
+    return { members, scheduledOccurrences: scheduled, updatedMember: null };
+  }
+
+  const catalogMatch = ocorrenciasCatalog.find(
+    (c) =>
+      c.name.trim().toLowerCase() === target.occurrenceName.trim().toLowerCase() ||
+      (target.occurrenceCode && c.code === target.occurrenceCode)
+  );
+
+  const nowIso = new Date().toISOString();
+  let updatedMember: FullSecretariatMember | null = null;
+
+  const nextMembers = members.map((m) => {
+    const match =
+      (target.memberId && m.id === target.memberId) ||
+      (target.matricula && m.matricula === target.matricula);
+    if (!match) return m;
+
+    const record: MemberOccurrenceRecord = {
+      id: `occ-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
+      date: target.date,
+      occurrenceCode: target.occurrenceCode ?? catalogMatch?.code,
+      occurrenceName: target.occurrenceName,
+      occurrenceType: target.occurrenceType,
+      locality: target.locality,
+      notes: target.notes,
+      createdBy: confirmedBy,
+    };
+
+    const nextStatus =
+      target.occurrenceType === "Saída"
+        ? "Inativo"
+        : target.occurrenceType === "Entrada"
+        ? "Ativo"
+        : m.status;
+
+    const nextRole = catalogMatch?.promoteToRole ? catalogMatch.promoteToRole : m.role;
+    const isBaptism = target.occurrenceName.toLowerCase().includes("batismo nas");
+
+    updatedMember = {
+      ...m,
+      status: nextStatus,
+      role: nextRole,
+      personCategory: nextRole === "MEMBRO" || m.personCategory === "membro" ? "membro" : m.personCategory,
+      baptismDate: isBaptism && !m.baptismDate ? target.date : m.baptismDate,
+      occurrences: [record, ...(m.occurrences ?? [])],
+      updatedAt: nowIso,
+    };
+    return updatedMember;
+  });
+
+  const nextScheduled = scheduled.map((s) =>
+    s.id === scheduleId
+      ? { ...s, status: "confirmado" as const, confirmedAt: nowIso, confirmedBy }
+      : s
+  );
+
+  return { members: nextMembers, scheduledOccurrences: nextScheduled, updatedMember };
+}
+
+/**
+ * Conclui recebimento (individual ou em lote) de transferências de pessoas entre congregações.
+ */
+export function applyReceiveTransfers(
+  members: FullSecretariatMember[],
+  transfers: PersonTransferItem[],
+  transferIds: string[],
+  params: { receivedDate: string; receivedOccurrence: string; receivedBy: string }
+): {
+  members: FullSecretariatMember[];
+  transfers: PersonTransferItem[];
+  receivedCount: number;
+} {
+  const idSet = new Set(transferIds);
+  const matching = transfers.filter((t) => idSet.has(t.id) && t.status === "pendente_recebimento");
+  if (matching.length === 0) return { members, transfers, receivedCount: 0 };
+
+  const transferByMemberId = new Map<string, PersonTransferItem>();
+  matching.forEach((t) => transferByMemberId.set(t.memberId, t));
+  const nowIso = new Date().toISOString();
+
+  const nextMembers = members.map((m) => {
+    const tr = transferByMemberId.get(m.id);
+    if (!tr) return m;
+    const occ: MemberOccurrenceRecord = {
+      id: `occ-tr-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
+      date: params.receivedDate,
+      occurrenceName: params.receivedOccurrence,
+      occurrenceType: "Entrada",
+      locality: tr.destinationCongregation,
+      notes: `Recebido de ${tr.originCongregation}${tr.notes ? ` — ${tr.notes}` : ""}`,
+      createdBy: params.receivedBy,
+    };
+    return {
+      ...m,
+      congregation: tr.destinationCongregation,
+      status: "Ativo",
+      occurrences: [occ, ...(m.occurrences ?? [])],
+      updatedAt: nowIso,
+    };
+  });
+
+  const nextTransfers = transfers.map((t) =>
+    idSet.has(t.id) && t.status === "pendente_recebimento"
+      ? {
+          ...t,
+          status: "recebido" as const,
+          receivedDate: params.receivedDate,
+          receivedOccurrence: params.receivedOccurrence,
+          receivedBy: params.receivedBy,
+        }
+      : t
+  );
+
+  return { members: nextMembers, transfers: nextTransfers, receivedCount: matching.length };
+}
+
+function filterMembersForReport(
+  members: FullSecretariatMember[],
+  filters: SecretariatReportFilters
+): FullSecretariatMember[] {
+  const q = (filters.search || "").trim().toLowerCase();
+  const matStart = filters.matriculaStart ? Number(filters.matriculaStart) : null;
+  const matEnd = filters.matriculaEnd ? Number(filters.matriculaEnd) : null;
+  const ageStart = filters.ageStart ? Number(filters.ageStart) : null;
+  const ageEnd = filters.ageEnd ? Number(filters.ageEnd) : null;
+
+  return members.filter((m) => {
+    if (filters.congregation && filters.congregation !== "TODAS" && m.congregation !== filters.congregation) {
+      return false;
+    }
+    if (filters.status && filters.status !== "TODOS") {
+      if (filters.status === "Ativos" && m.status !== "Ativo") return false;
+      if (filters.status === "Inativos" && m.status === "Ativo") return false;
+      if (filters.status !== "Ativos" && filters.status !== "Inativos" && m.status !== filters.status) return false;
+    }
+    if (filters.role && filters.role !== "TODOS" && m.role !== filters.role) return false;
+    if (filters.gender && filters.gender !== "TODOS" && m.gender !== filters.gender) return false;
+    if (filters.maritalStatus && filters.maritalStatus !== "TODOS" && m.maritalStatus !== filters.maritalStatus) {
+      return false;
+    }
+    if (filters.profession && filters.profession !== "TODOS" && m.profession !== filters.profession) {
+      return false;
+    }
+    if (filters.neighborhood && filters.neighborhood !== "TODOS" && m.neighborhood !== filters.neighborhood) {
+      return false;
+    }
+    if (filters.city && filters.city !== "TODOS" && m.city !== filters.city) return false;
+    if (filters.state && filters.state !== "TODOS" && m.state !== filters.state) return false;
+    if (matStart !== null && Number.isFinite(matStart) && (m.matricula ?? 0) < matStart) return false;
+    if (matEnd !== null && Number.isFinite(matEnd) && (m.matricula ?? 0) > matEnd) return false;
+    if (ageStart !== null || ageEnd !== null) {
+      const age = computeAgeYears(m.birthDate);
+      if (age === null) return false;
+      if (ageStart !== null && Number.isFinite(ageStart) && age < ageStart) return false;
+      if (ageEnd !== null && Number.isFinite(ageEnd) && age > ageEnd) return false;
+    }
+    if (q) {
+      const hay = `${m.matricula ?? ""} ${m.name} ${m.congregation} ${m.role} ${m.cpf ?? ""} ${m.phone ?? ""} ${m.neighborhood ?? ""}`.toLowerCase();
+      if (!hay.includes(q)) return false;
+    }
+    return true;
+  });
+}
+
+export const PEOPLE_REPORT_TEMPLATES = [
+  "Lista com endereços",
+  "Lista sem endereços (R2)",
+  "Lista de telefones",
+  "Lista de aniversariantes",
+  "Lista para protocolo",
+  "Lista de protocolo para cartório",
+  "Protocolo para recebimento",
+  "Lista geral simplificada",
+  "Lista de e-mails",
+  "Qtde de Pessoas x Igreja (R1)",
+  "Ficha Cadastral Resumida",
+  "Lista de Casais",
+  "Ficha Cadastral em Branco",
+  "Lista Pessoas por Bairro",
+  "Lista Pessoas por Profissão",
+  "Lista Pessoas por Profissão - Igreja",
+  "Lista Pessoas com telefone e e-mail",
+  "Lista Pessoas por Adotante (R3)",
+] as const;
+
+export function computeSecretariatReport(
+  reportNumber: SecretariatReportNumber,
+  store: SecretariatFullStoreData,
+  units: FullChurchUnit[],
+  filters: SecretariatReportFilters = {}
+): SecretariatReportTableResult {
+  const meta = SECRETARIAT_REPORT_TITLES[reportNumber];
+  const filteredMembers = filterMembersForReport(store.members, filters);
+  const now = new Date();
+  const currentMonth = String(now.getMonth() + 1).padStart(2, "0");
+  const currentDay = String(now.getDate()).padStart(2, "0");
+
+  switch (reportNumber) {
+    case 1: {
+      const filteredUnits = units.filter((u) => {
+        if (filters.status && filters.status !== "TODOS" && u.status !== filters.status) return false;
+        if (filters.state && filters.state !== "TODOS" && u.state !== filters.state) return false;
+        if (filters.search) {
+          const q = filters.search.toLowerCase();
+          if (!`${u.code} ${u.name} ${u.sectorRegional ?? ""} ${u.city}`.toLowerCase().includes(q)) return false;
+        }
+        return true;
+      });
+      const countByChurch = new Map<string, number>();
+      store.members.forEach((m) => {
+        countByChurch.set(m.congregation, (countByChurch.get(m.congregation) ?? 0) + 1);
+      });
+      return {
+        reportNumber,
+        title: meta.menuLabel,
+        subtitle: "Relação cadastral das igrejas, congregações e subcongregações vinculadas",
+        columns: ["Código", "Igreja / Congregação", "Setor / Regional", "Hierarquia", "Cidade/UF", "Situação", "Membros"],
+        rows: filteredUnits.map((u) => [
+          u.code,
+          u.name,
+          u.sectorRegional || "NÃO DECLARADO",
+          u.hierarchy,
+          `${u.city || "-"}${u.state ? `/${u.state}` : ""}`,
+          u.status,
+          String(countByChurch.get(u.name) ?? 0),
+        ]),
+        summary: [
+          { label: "Total listadas", value: String(filteredUnits.length) },
+          { label: "Ativas", value: String(filteredUnits.filter((u) => u.status === "Ativa").length) },
+          { label: "Inativas", value: String(filteredUnits.filter((u) => u.status !== "Ativa").length) },
+        ],
+      };
+    }
+
+    case 2: {
+      const allCultos = [
+        ...store.cultos,
+        ...units.flatMap((u) =>
+          (u.serviceSchedules ?? []).map((s) => ({ ...s, churchName: s.churchName || u.name }))
+        ),
+      ].filter((c) => !filters.congregation || filters.congregation === "TODAS" || c.churchName === filters.congregation);
+      return {
+        reportNumber,
+        title: meta.menuLabel,
+        subtitle: "Horários e agendamentos de cultos cadastrados por igreja",
+        columns: ["Igreja", "Dia da Semana", "Horário", "Descrição do Culto", "Notificar App"],
+        rows: allCultos.map((c) => [c.churchName, c.dayOfWeek, c.time, c.description, c.notifyApp ? "Sim" : "Não"]),
+        summary: [{ label: "Total de horários", value: String(allCultos.length) }],
+      };
+    }
+
+    case 3: {
+      const evs = store.events.filter((e) => {
+        if (filters.dateFrom && e.date < filters.dateFrom) return false;
+        if (filters.dateTo && e.date > filters.dateTo) return false;
+        return true;
+      });
+      return {
+        reportNumber,
+        title: meta.menuLabel,
+        subtitle: "Compromissos da Agenda Pastoral por período",
+        columns: ["Data", "Horário", "Tipo", "Evento / Compromisso", "Local / Igreja", "Observações"],
+        rows: evs
+          .sort((a, b) => a.date.localeCompare(b.date))
+          .map((e) => [
+            formatIsoDateBr(e.date),
+            e.time || "-",
+            e.agendaType || "Geral",
+            e.title,
+            e.location || e.congregation || "-",
+            e.notes || "-",
+          ]),
+        summary: [{ label: "Compromissos no período", value: String(evs.length) }],
+      };
+    }
+
+    case 4:
+    case 5: {
+      const targetMonth = filters.month || currentMonth;
+      const list = filteredMembers
+        .filter((m) => {
+          if (!m.birthDate) return false;
+          const mm = m.birthDate.slice(5, 7);
+          const dd = m.birthDate.slice(8, 10);
+          if (reportNumber === 5) return mm === currentMonth && dd === currentDay;
+          return targetMonth === "TODOS" ? true : mm === targetMonth;
+        })
+        .sort((a, b) => (a.birthDate || "").slice(5, 10).localeCompare((b.birthDate || "").slice(5, 10)));
+      return {
+        reportNumber,
+        title: meta.menuLabel,
+        subtitle:
+          reportNumber === 5
+            ? `Aniversariantes do dia ${currentDay}/${currentMonth}`
+            : `Aniversariantes filtrados (Mês: ${targetMonth})`,
+        columns: ["Dia/Mês", "Matrícula", "Nome", "Cargo", "Igreja", "Telefone", "Idade"],
+        rows: list.map((m) => [
+          `${(m.birthDate || "").slice(8, 10)}/${(m.birthDate || "").slice(5, 7)}`,
+          String(m.matricula ?? "-"),
+          m.name,
+          m.role,
+          m.congregation,
+          m.phone || "-",
+          String(computeAgeYears(m.birthDate) ?? "-"),
+        ]),
+        summary: [{ label: "Aniversariantes", value: String(list.length) }],
+      };
+    }
+
+    case 6: {
+      const targetMonth = filters.month || currentMonth;
+      const list = filteredMembers
+        .filter((m) => {
+          if (!m.marriageDate) return false;
+          return targetMonth === "TODOS" ? true : m.marriageDate.slice(5, 7) === targetMonth;
+        })
+        .sort((a, b) => (a.marriageDate || "").slice(5, 10).localeCompare((b.marriageDate || "").slice(5, 10)));
+      return {
+        reportNumber,
+        title: meta.menuLabel,
+        subtitle: `Aniversariantes de casamento (Mês: ${targetMonth})`,
+        columns: ["Data Casamento", "Matrícula", "Nome", "Cônjuge", "Igreja", "Telefone"],
+        rows: list.map((m) => [
+          formatIsoDateBr(m.marriageDate),
+          String(m.matricula ?? "-"),
+          m.name,
+          m.spouseName || "-",
+          m.congregation,
+          m.phone || "-",
+        ]),
+        summary: [{ label: "Casais aniversariantes", value: String(list.length) }],
+      };
+    }
+
+    case 7: {
+      const tpl = filters.peopleTemplate || "Lista com endereços";
+      if (tpl === "Qtde de Pessoas x Igreja (R1)") {
+        const counts = new Map<string, { total: number; ativos: number; obreiros: number }>();
+        filteredMembers.forEach((m) => {
+          const cur = counts.get(m.congregation) ?? { total: 0, ativos: 0, obreiros: 0 };
+          cur.total++;
+          if (m.status === "Ativo") cur.ativos++;
+          if (m.role && m.role.toUpperCase() !== "MEMBRO" && m.role.toUpperCase() !== "CONGREGADO") cur.obreiros++;
+          counts.set(m.congregation, cur);
+        });
+        const sorted = [...counts.entries()].sort((a, b) => b[1].total - a[1].total);
+        return {
+          reportNumber,
+          title: `${meta.menuLabel} — ${tpl}`,
+          subtitle: "Quantitativo consolidado por igreja / congregação",
+          columns: ["Igreja / Congregação", "Total Cadastros", "Ativos", "Obreiros"],
+          rows: sorted.map(([church, c]) => [church, String(c.total), String(c.ativos), String(c.obreiros)]),
+          summary: [
+            { label: "Igrejas com cadastros", value: String(sorted.length) },
+            { label: "Total de pessoas", value: String(filteredMembers.length) },
+          ],
+        };
+      }
+      if (tpl === "Lista de telefones") {
+        return {
+          reportNumber,
+          title: `${meta.menuLabel} — ${tpl}`,
+          subtitle: "Lista telefônica para secretaria e visitação",
+          columns: ["Matrícula", "Nome", "Cargo", "Igreja", "Telefone"],
+          rows: filteredMembers.map((m) => [String(m.matricula ?? "-"), m.name, m.role, m.congregation, m.phone || "-"]),
+          summary: [{ label: "Registros", value: String(filteredMembers.length) }],
+        };
+      }
+      if (tpl === "Lista de e-mails") {
+        const withEmail = filteredMembers.filter((m) => m.email);
+        return {
+          reportNumber,
+          title: `${meta.menuLabel} — ${tpl}`,
+          subtitle: "Membros com endereço de e-mail cadastrado",
+          columns: ["Matrícula", "Nome", "Igreja", "E-mail"],
+          rows: withEmail.map((m) => [String(m.matricula ?? "-"), m.name, m.congregation, m.email || "-"]),
+          summary: [{ label: "Com e-mail", value: String(withEmail.length) }],
+        };
+      }
+      if (tpl === "Lista de Casais") {
+        const married = filteredMembers.filter((m) => (m.maritalStatus || "").toLowerCase().includes("casad"));
+        return {
+          reportNumber,
+          title: `${meta.menuLabel} — ${tpl}`,
+          subtitle: "Relação de membros casados",
+          columns: ["Matrícula", "Nome", "Cônjuge", "Data Casamento", "Igreja", "Telefone"],
+          rows: married.map((m) => [
+            String(m.matricula ?? "-"),
+            m.name,
+            m.spouseName || "-",
+            formatIsoDateBr(m.marriageDate),
+            m.congregation,
+            m.phone || "-",
+          ]),
+          summary: [{ label: "Casados listados", value: String(married.length) }],
+        };
+      }
+      if (tpl === "Lista Pessoas por Bairro") {
+        const sorted = [...filteredMembers].sort((a, b) =>
+          (a.neighborhood || "ZZZ").localeCompare(b.neighborhood || "ZZZ", "pt-BR")
+        );
+        return {
+          reportNumber,
+          title: `${meta.menuLabel} — ${tpl}`,
+          subtitle: "Ordenado por bairro de residência",
+          columns: ["Bairro", "Matrícula", "Nome", "Endereço", "Igreja", "Telefone"],
+          rows: sorted.map((m) => [
+            m.neighborhood || "Não informado",
+            String(m.matricula ?? "-"),
+            m.name,
+            m.address || "-",
+            m.congregation,
+            m.phone || "-",
+          ]),
+          summary: [{ label: "Registros", value: String(sorted.length) }],
+        };
+      }
+      if (tpl === "Lista Pessoas por Profissão" || tpl === "Lista Pessoas por Profissão - Igreja") {
+        const sorted = [...filteredMembers].sort((a, b) =>
+          (a.profession || "ZZZ").localeCompare(b.profession || "ZZZ", "pt-BR")
+        );
+        return {
+          reportNumber,
+          title: `${meta.menuLabel} — ${tpl}`,
+          subtitle: "Agrupado por profissão declarada",
+          columns: ["Profissão", "Igreja", "Matrícula", "Nome", "Cargo", "Telefone"],
+          rows: sorted.map((m) => [
+            m.profession || "Não informada",
+            m.congregation,
+            String(m.matricula ?? "-"),
+            m.name,
+            m.role,
+            m.phone || "-",
+          ]),
+          summary: [{ label: "Registros", value: String(sorted.length) }],
+        };
+      }
+      if (tpl === "Lista para protocolo" || tpl === "Lista de protocolo para cartório" || tpl === "Protocolo para recebimento") {
+        return {
+          reportNumber,
+          title: `${meta.menuLabel} — ${tpl}`,
+          subtitle: "Lista com coluna de assinatura para controle e protocolo",
+          columns: ["Matrícula", "Nome", "CPF", "Igreja", "Assinatura / Protocolo"],
+          rows: filteredMembers.map((m) => [
+            String(m.matricula ?? "-"),
+            m.name,
+            m.cpf || "-",
+            m.congregation,
+            "__________________________",
+          ]),
+          summary: [{ label: "Linhas de protocolo", value: String(filteredMembers.length) }],
+        };
+      }
+      // Padrão completo (12+ colunas idênticas ao dump XLS - Arquivo do Membros Web)
+      return {
+        reportNumber,
+        title: `${meta.menuLabel} — ${tpl}`,
+        subtitle: "Listagem completa de pessoas com dados cadastrais",
+        columns: [
+          "Id",
+          "nome",
+          "fone",
+          "dtnascimento",
+          "igreja",
+          "cargo",
+          "endereco",
+          "cpf",
+          "identidade",
+          "email",
+          "estadocivil",
+          "dtcadastro",
+        ],
+        rows: filteredMembers.map((m) => [
+          String(m.matricula ?? ""),
+          m.name,
+          m.phone || "",
+          formatIsoDateBr(m.birthDate),
+          m.congregation,
+          m.role,
+          [m.address, m.neighborhood, m.city].filter(Boolean).join(" - "),
+          m.cpf || "",
+          m.rg || "",
+          m.email || "",
+          m.maritalStatus || "",
+          formatIsoDateBr(m.memberSince || m.createdAt),
+        ]),
+        summary: [
+          { label: "Total filtrado", value: String(filteredMembers.length) },
+          { label: "Ativos", value: String(filteredMembers.filter((m) => m.status === "Ativo").length) },
+        ],
+      };
+    }
+
+    case 8: {
+      const rows: string[][] = [];
+      filteredMembers.forEach((m) => {
+        if (m.spouseName) {
+          rows.push([String(m.matricula ?? "-"), m.name, m.congregation, "Cônjuge", m.spouseName, "-"]);
+        }
+        (m.familyLinks ?? []).forEach((f) => {
+          rows.push([
+            String(m.matricula ?? "-"),
+            m.name,
+            m.congregation,
+            f.relationship,
+            f.name,
+            f.relatedMatricula ? `#${f.relatedMatricula}` : "-",
+          ]);
+        });
+      });
+      return {
+        reportNumber,
+        title: meta.menuLabel,
+        subtitle: "Vínculos familiares cadastrados por membro",
+        columns: ["Matrícula", "Titular", "Igreja", "Parentesco", "Familiar", "Matrícula Familiar"],
+        rows,
+        summary: [{ label: "Vínculos encontrados", value: String(rows.length) }],
+      };
+    }
+
+    case 9: {
+      const labelsData = filteredMembers.map((m) => ({
+        name: m.name,
+        matricula: m.matricula,
+        address: [m.address, m.addressNumber, m.complement].filter(Boolean).join(", ") || "Endereço não informado",
+        neighborhoodCity: [m.neighborhood, m.city, m.state].filter(Boolean).join(" — ") || "-",
+        cep: m.cep || "-",
+        congregation: m.congregation,
+      }));
+      return {
+        reportNumber,
+        title: meta.menuLabel,
+        subtitle: "Etiquetas de correspondência (grade 3 colunas pronta para impressão)",
+        columns: ["Matrícula", "Destinatário", "Endereço", "Bairro / Cidade", "CEP", "Igreja"],
+        rows: labelsData.map((l) => [
+          String(l.matricula ?? "-"),
+          l.name,
+          l.address,
+          l.neighborhoodCity,
+          l.cep,
+          l.congregation,
+        ]),
+        summary: [{ label: "Etiquetas geradas", value: String(labelsData.length) }],
+        labelsData,
+      };
+    }
+
+    case 10: {
+      const rows: string[][] = [];
+      filteredMembers.forEach((m) => {
+        (m.occurrences ?? []).forEach((o) => {
+          if (filters.dateFrom && o.date < filters.dateFrom) return;
+          if (filters.dateTo && o.date > filters.dateTo) return;
+          if (filters.occurrenceName && filters.occurrenceName !== "TODAS" && o.occurrenceName !== filters.occurrenceName) {
+            return;
+          }
+          rows.push([
+            formatIsoDateBr(o.date),
+            String(m.matricula ?? "-"),
+            m.name,
+            m.congregation,
+            o.occurrenceName,
+            o.occurrenceType,
+            o.locality || "-",
+          ]);
+        });
+      });
+      return {
+        reportNumber,
+        title: meta.menuLabel,
+        subtitle: "Histórico consolidado de ocorrências registradas nas fichas",
+        columns: ["Data", "Matrícula", "Membro", "Igreja", "Ocorrência", "Tipo", "Localidade"],
+        rows,
+        summary: [{ label: "Ocorrências no histórico", value: String(rows.length) }],
+      };
+    }
+
+    case 11: {
+      const list = store.scheduledOccurrences.filter((s) => {
+        if (filters.congregation && filters.congregation !== "TODAS" && s.congregation !== filters.congregation) {
+          return false;
+        }
+        if (filters.dateFrom && s.date < filters.dateFrom) return false;
+        if (filters.dateTo && s.date > filters.dateTo) return false;
+        return true;
+      });
+      return {
+        reportNumber,
+        title: meta.menuLabel,
+        subtitle: "Ocorrências agendadas (pendentes e confirmadas)",
+        columns: ["Data", "Ocorrência", "Tipo", "Matrícula", "Pessoa", "Igreja", "Status"],
+        rows: list.map((s) => [
+          formatIsoDateBr(s.date),
+          s.occurrenceName,
+          s.occurrenceType,
+          String(s.matricula ?? "-"),
+          s.memberName,
+          s.congregation,
+          s.status,
+        ]),
+        summary: [
+          { label: "Total agendado", value: String(list.length) },
+          { label: "Pendentes", value: String(list.filter((x) => x.status === "pendente").length) },
+          { label: "Confirmadas", value: String(list.filter((x) => x.status === "confirmado").length) },
+        ],
+      };
+    }
+
+    case 12: {
+      const targetYear = filters.year || String(now.getFullYear());
+      const byOcc = new Map<string, number[]>();
+      filteredMembers.forEach((m) => {
+        (m.occurrences ?? []).forEach((o) => {
+          if (!o.date.startsWith(targetYear)) return;
+          const mo = Number(o.date.slice(5, 7)) - 1;
+          if (mo < 0 || mo > 11) return;
+          const arr = byOcc.get(o.occurrenceName) ?? Array(12).fill(0);
+          arr[mo]++;
+          byOcc.set(o.occurrenceName, arr);
+        });
+      });
+      return {
+        reportNumber,
+        title: `${meta.menuLabel} (${targetYear})`,
+        subtitle: "Matriz mensal de ocorrências por tipo no ano",
+        columns: ["Ocorrência", "Jan", "Fev", "Mar", "Abr", "Mai", "Jun", "Jul", "Ago", "Set", "Out", "Nov", "Dez", "Total"],
+        rows: [...byOcc.entries()].map(([name, arr]) => [
+          name,
+          ...arr.map(String),
+          String(arr.reduce((a, b) => a + b, 0)),
+        ]),
+        summary: [{ label: "Tipos com movimento", value: String(byOcc.size) }],
+      };
+    }
+
+    case 13: {
+      const counts = new Map<string, number>();
+      filteredMembers.forEach((m) => {
+        const key = m.profession || "Não informada";
+        counts.set(key, (counts.get(key) ?? 0) + 1);
+      });
+      const total = Math.max(1, filteredMembers.length);
+      const sorted = [...counts.entries()].sort((a, b) => b[1] - a[1]);
+      return {
+        reportNumber,
+        title: meta.menuLabel,
+        subtitle: "Distribuição de profissões / funções ocupacionais declaradas",
+        columns: ["Profissão / Ocupação", "Quantidade", "% do Total"],
+        rows: sorted.map(([p, q]) => [p, String(q), `${((q / total) * 100).toFixed(2)}%`]),
+        summary: [{ label: "Profissões distintas", value: String(sorted.length) }],
+      };
+    }
+
+    case 14: {
+      const bands = store.auxCatalogs.faixasEtarias.length
+        ? store.auxCatalogs.faixasEtarias
+        : [
+            { id: "1", code: "1", name: "Criança: 0 a 11 anos", minAge: 0, maxAge: 11 },
+            { id: "2", code: "2", name: "Adolescente: 12 a 18 anos", minAge: 12, maxAge: 18 },
+            { id: "3", code: "3", name: "Jovens: 18 a 35 anos", minAge: 18, maxAge: 35 },
+            { id: "4", code: "4", name: "Adultos: 19 a 59 anos", minAge: 19, maxAge: 59 },
+            { id: "5", code: "5", name: "Idosos: 60 a 150 anos", minAge: 60, maxAge: 150 },
+          ];
+      const total = Math.max(1, filteredMembers.length);
+      const rows = bands.map((b) => {
+        const min = b.minAge ?? 0;
+        const max = b.maxAge ?? 150;
+        let masc = 0;
+        let fem = 0;
+        let totalBand = 0;
+        filteredMembers.forEach((m) => {
+          const age = computeAgeYears(m.birthDate);
+          if (age === null || age < min || age > max) return;
+          totalBand++;
+          if (m.gender === "M") masc++;
+          else if (m.gender === "F") fem++;
+        });
+        return [
+          b.name,
+          String(masc),
+          `${totalBand ? ((masc / totalBand) * 100).toFixed(1) : "0.0"}%`,
+          String(fem),
+          `${totalBand ? ((fem / totalBand) * 100).toFixed(1) : "0.0"}%`,
+          String(totalBand),
+          `${((totalBand / total) * 100).toFixed(2)}%`,
+        ];
+      });
+      return {
+        reportNumber,
+        title: meta.menuLabel,
+        subtitle: "Resumo demográfico por faixa etária e gênero",
+        columns: ["Faixa Etária", "Masc.", "% Masc.", "Fem.", "% Fem.", "Total Faixa", "% Membros"],
+        rows,
+        summary: [{ label: "Base analisada", value: String(filteredMembers.length) }],
+      };
+    }
+
+    case 15: {
+      const docs = store.issuedDocuments.filter((d) => {
+        if (filters.congregation && filters.congregation !== "TODAS" && d.congregation !== filters.congregation) {
+          return false;
+        }
+        if (filters.dateFrom && d.issuedAt.slice(0, 10) < filters.dateFrom) return false;
+        if (filters.dateTo && d.issuedAt.slice(0, 10) > filters.dateTo) return false;
+        return true;
+      });
+      return {
+        reportNumber,
+        title: meta.menuLabel,
+        subtitle: "Auditoria de cartas, credenciais e certificados emitidos (Zero File Storage)",
+        columns: ["Data Emissão", "Tipo", "Matrícula", "Pessoa", "Igreja", "Status", "Emitido Por"],
+        rows: docs.map((d) => [
+          formatIsoDateBr(d.issuedAt),
+          d.kind,
+          String(d.matricula ?? "-"),
+          d.memberName,
+          d.congregation,
+          d.status,
+          d.issuedBy || "-",
+        ]),
+        summary: [{ label: "Documentos emitidos", value: String(docs.length) }],
+      };
+    }
+
+    case 16:
+    case 23: {
+      const counts = new Map<string, number>();
+      filteredMembers.forEach((m) => {
+        const k = m.role || "MEMBRO";
+        counts.set(k, (counts.get(k) ?? 0) + 1);
+      });
+      const total = Math.max(1, filteredMembers.length);
+      const sorted = [...counts.entries()].sort((a, b) => b[1] - a[1]);
+      return {
+        reportNumber,
+        title: meta.menuLabel,
+        subtitle: "Distribuição estatística por cargo eclesiástico",
+        columns: ["Cargo Eclesiástico", "Quantidade", "% do Total"],
+        rows: sorted.map(([role, qty]) => [role, String(qty), `${((qty / total) * 100).toFixed(2)}%`]),
+        summary: [
+          { label: "Total analisado", value: String(filteredMembers.length) },
+          { label: "Cargos representados", value: String(sorted.length) },
+        ],
+        chartData: sorted.map(([name, value]) => ({ name, value })),
+      };
+    }
+
+    case 17:
+    case 25: {
+      const targetYear = filters.year || String(now.getFullYear());
+      const monthNames = ["Jan", "Fev", "Mar", "Abr", "Mai", "Jun", "Jul", "Ago", "Set", "Out", "Nov", "Dez"];
+      const counts = Array(12).fill(0);
+      filteredMembers.forEach((m) => {
+        const dt = (m.memberSince || m.createdAt || "").slice(0, 10);
+        if (!dt.startsWith(targetYear)) return;
+        const mo = Number(dt.slice(5, 7)) - 1;
+        if (mo >= 0 && mo < 12) counts[mo]++;
+      });
+      let acc = 0;
+      const rows = monthNames.map((mn, idx) => {
+        acc += counts[idx];
+        return [mn, String(counts[idx]), String(acc)];
+      });
+      return {
+        reportNumber,
+        title: `${meta.menuLabel} (${targetYear})`,
+        subtitle:
+          reportNumber === 25
+            ? "Evolução mensal e acumulada de novos cadastros"
+            : "Quantidade de cadastros realizados mês a mês",
+        columns: ["Mês", "Novos Cadastros", "Acumulado no Ano"],
+        rows,
+        summary: [{ label: `Total em ${targetYear}`, value: String(acc) }],
+        chartData: monthNames.map((name, idx) => ({
+          name,
+          value: counts[idx],
+          secondary: rows[idx] ? Number(rows[idx][2]) : 0,
+        })),
+      };
+    }
+
+    case 18:
+    case 19: {
+      const pending = store.transfers.filter((t) => {
+        if (t.status !== "pendente_recebimento") return false;
+        if (filters.congregation && filters.congregation !== "TODAS") {
+          return reportNumber === 18
+            ? t.originCongregation === filters.congregation
+            : t.destinationCongregation === filters.congregation;
+        }
+        return true;
+      });
+      return {
+        reportNumber,
+        title: meta.menuLabel,
+        subtitle:
+          reportNumber === 18
+            ? "Pessoas transferidas aguardando confirmação na igreja de destino"
+            : "Pessoas encaminhadas para esta igreja aguardando recebimento",
+        columns: ["Data", "Matrícula", "Membro", "Origem", "Destino", "Ocorrência", "Status"],
+        rows: pending.map((t) => [
+          formatIsoDateBr(t.date),
+          String(t.matricula ?? "-"),
+          t.memberName,
+          t.originCongregation,
+          t.destinationCongregation,
+          t.occurrenceName,
+          "Pendente",
+        ]),
+        summary: [{ label: "Pendências abertas", value: String(pending.length) }],
+      };
+    }
+
+    case 20: {
+      const operators = new Map<string, number>();
+      store.members.forEach((m) => {
+        const op = m.createdBy || "SISTEMA";
+        operators.set(op, (operators.get(op) ?? 0) + 1);
+      });
+      store.issuedDocuments.forEach((d) => {
+        const op = d.issuedBy || "SISTEMA";
+        operators.set(op, (operators.get(op) ?? 0) + 1);
+      });
+      const sorted = [...operators.entries()].sort((a, b) => b[1] - a[1]);
+      return {
+        reportNumber,
+        title: meta.menuLabel,
+        subtitle: "Operadores registrados em cadastros e emissões de documentos",
+        columns: ["Operador / Usuário", "Ações Registradas"],
+        rows: sorted.map(([op, qty]) => [op, String(qty)]),
+        summary: [{ label: "Operadores identificados", value: String(sorted.length) }],
+      };
+    }
+
+    case 21: {
+      const counts = new Map<string, number>();
+      filteredMembers.forEach((m) => {
+        const st = m.state || "Não informado";
+        counts.set(st, (counts.get(st) ?? 0) + 1);
+      });
+      const sorted = [...counts.entries()].sort((a, b) => b[1] - a[1]);
+      return {
+        reportNumber,
+        title: meta.menuLabel,
+        subtitle: "Distribuição geográfica de pessoas por UF / Estado",
+        columns: ["Estado (UF)", "Quantidade de Pessoas"],
+        rows: sorted.map(([st, q]) => [st, String(q)]),
+        summary: [{ label: "Estados", value: String(sorted.length) }],
+      };
+    }
+
+    case 22: {
+      const counts = new Map<string, number>();
+      units.forEach((u) => {
+        const st = u.state || "RJ";
+        counts.set(st, (counts.get(st) ?? 0) + 1);
+      });
+      const sorted = [...counts.entries()].sort((a, b) => b[1] - a[1]);
+      return {
+        reportNumber,
+        title: meta.menuLabel,
+        subtitle: "Distribuição de igrejas e congregações por Estado",
+        columns: ["Estado (UF)", "Quantidade de Igrejas"],
+        rows: sorted.map(([st, q]) => [st, String(q)]),
+        summary: [{ label: "Total de Igrejas", value: String(units.length) }],
+      };
+    }
+
+    case 24: {
+      const counts = new Map<string, number>();
+      filteredMembers.forEach((m) => {
+        (m.occurrences ?? []).forEach((o) => {
+          counts.set(o.occurrenceName, (counts.get(o.occurrenceName) ?? 0) + 1);
+        });
+      });
+      const sorted = [...counts.entries()].sort((a, b) => b[1] - a[1]);
+      return {
+        reportNumber,
+        title: meta.menuLabel,
+        subtitle: "Ranking das ocorrências mais frequentes na secretaria",
+        columns: ["Posição", "Ocorrência", "Quantidade"],
+        rows: sorted.map(([name, q], idx) => [`#${idx + 1}`, name, String(q)]),
+        summary: [{ label: "Ocorrências ranqueadas", value: String(sorted.length) }],
+        chartData: sorted.slice(0, 12).map(([name, value]) => ({ name, value })),
+      };
+    }
+  }
+}
+
+export function buildPrintableSecretariatDocumentHtml(params: {
+  churchName: string;
+  doc: IssuedDocumentRecord;
+  member?: FullSecretariatMember;
+  childName?: string;
+  childBirthDate?: string;
+  fatherName?: string;
+  motherName?: string;
+  destinationChurch?: string;
+  validDays?: number;
+}): string {
+  const { churchName, doc, member } = params;
+  const issueBr = formatIsoDateBr(doc.issuedAt);
+  const authCode = `SYN-${doc.id.slice(-8).toUpperCase()}`;
+
+  if (doc.kind === "credencial" || doc.kind === "credencial_digital") {
+    return `<!doctype html>
+<html lang="pt-BR"><head><meta charset="utf-8" /><title>Credencial — ${escapeHtmlSec(doc.memberName)}</title>
+<style>
+  body { font-family: Arial, sans-serif; background: #f1f5f9; padding: 24px; }
+  .card { width: 85.6mm; min-height: 54mm; background: linear-gradient(135deg,#0f172a,#1e3a5f); color: #fff; border-radius: 10px; padding: 14px; box-sizing: border-box; border: 1px solid #334155; display: inline-block; margin: 8px; vertical-align: top; }
+  .hdr { font-size: 11px; font-weight: 700; letter-spacing: .5px; border-bottom: 1px solid rgba(255,255,255,.25); padding-bottom: 6px; margin-bottom: 8px; }
+  .name { font-size: 14px; font-weight: 700; margin-bottom: 4px; }
+  .meta { font-size: 10px; line-height: 1.5; color: #e2e8f0; }
+  .badge { display: inline-block; background: #2563eb; padding: 2px 8px; border-radius: 999px; font-size: 9px; font-weight: 700; margin-top: 6px; }
+  @media print { body { background: #fff; padding: 0; } }
+</style></head><body>
+  <div class="card">
+    <div class="hdr">${escapeHtmlSec(churchName)}<br/><span style="font-weight:400;font-size:9px">CREDENCIAL DE ${escapeHtmlSec((member?.role || "MEMBRO").toUpperCase())}</span></div>
+    <div class="name">${escapeHtmlSec(doc.memberName)}</div>
+    <div class="meta">
+      Matrícula: <strong>#${escapeHtmlSec(doc.matricula ?? "-")}</strong><br/>
+      Congregação: ${escapeHtmlSec(doc.congregation)}<br/>
+      Batismo: ${escapeHtmlSec(formatIsoDateBr(member?.baptismDate))} • Emissão: ${escapeHtmlSec(issueBr)}<br/>
+      Validade: ${escapeHtmlSec(doc.validUntil ? formatIsoDateBr(doc.validUntil) : "Indeterminada")}
+    </div>
+    <div class="badge">AUTENTICAÇÃO: ${escapeHtmlSec(authCode)}</div>
+  </div>
+  <script>window.print()</script>
+</body></html>`;
+  }
+
+  const isLetter =
+    doc.kind === "carta_mudanca" ||
+    doc.kind === "carta_recomendacao" ||
+    doc.kind === "carta_transferencia";
+
+  const titleMap: Record<IssuedDocumentRecord["kind"], string> = {
+    carta_mudanca: "CARTA DE MUDANÇA",
+    carta_recomendacao: "CARTA DE RECOMENDAÇÃO",
+    carta_transferencia: "CARTA DE TRANSFERÊNCIA",
+    certificado_batismo: "CERTIFICADO DE BATISMO NAS ÁGUAS",
+    apresentacao_crianca: "CERTIFICADO DE APRESENTAÇÃO DE CRIANÇA",
+    credencial: "CREDENCIAL DE MEMBRO",
+    credencial_digital: "CREDENCIAL DIGITAL",
+    solicitacao_credencial: "SOLICITAÇÃO DE CREDENCIAL",
+  };
+
+  const bodyHtml = isLetter
+    ? `<p>Saudações no Senhor Jesus Cristo.</p>
+       <p>Recomendamos e apresentamos à amada igreja <strong>${escapeHtmlSec(params.destinationChurch || "onde esta for apresentada")}</strong> o(a) irmão(ã) <strong>${escapeHtmlSec(doc.memberName)}</strong> (Matrícula #${escapeHtmlSec(doc.matricula ?? "-")}), exercendo o cargo de <strong>${escapeHtmlSec(member?.role || "MEMBRO")}</strong>, congregando em <strong>${escapeHtmlSec(doc.congregation)}</strong>, achando-se em plena comunhão com esta igreja até a presente data.</p>
+       ${
+         doc.includedFamilyNames && doc.includedFamilyNames.length > 0
+           ? `<p><strong>Familiares inclusos nesta carta:</strong> ${escapeHtmlSec(doc.includedFamilyNames.join(", "))}.</p>`
+           : ""
+       }
+       <p>Validade desta carta: ${escapeHtmlSec(params.validDays ?? 30)} dias a contar de ${escapeHtmlSec(issueBr)}.</p>`
+    : doc.kind === "certificado_batismo"
+    ? `<p style="text-align:center;font-size:16px">Certificamos para os devidos fins que</p>
+       <h2 style="text-align:center;margin:12px 0">${escapeHtmlSec(doc.memberName)}</h2>
+       <p style="text-align:center">Matrícula #${escapeHtmlSec(doc.matricula ?? "-")} • Congregação: <strong>${escapeHtmlSec(doc.congregation)}</strong></p>
+       <p style="text-align:center">foi batizado(a) nas águas em nome do Pai, do Filho e do Espírito Santo (Mateus 28:19), em <strong>${escapeHtmlSec(formatIsoDateBr(member?.baptismDate || doc.issuedAt))}</strong>.</p>`
+    : `<p style="text-align:center;font-size:16px">Certificamos que a criança</p>
+       <h2 style="text-align:center;margin:12px 0">${escapeHtmlSec(params.childName || doc.memberName)}</h2>
+       <p style="text-align:center">Nascida em ${escapeHtmlSec(formatIsoDateBr(params.childBirthDate))}, filho(a) de <strong>${escapeHtmlSec(params.fatherName || "-")}</strong> e <strong>${escapeHtmlSec(params.motherName || "-")}</strong>,</p>
+       <p style="text-align:center">foi apresentada ao Senhor em culto solene em <strong>${escapeHtmlSec(doc.congregation)}</strong>, em ${escapeHtmlSec(issueBr)}.</p>`;
+
+  return `<!doctype html>
+<html lang="pt-BR"><head><meta charset="utf-8" /><title>${escapeHtmlSec(titleMap[doc.kind])}</title>
+<style>
+  body { font-family: Georgia, serif; color: #0f172a; padding: 32px; max-width: 780px; margin: 0 auto; }
+  .frame { border: 3px double #1e3a5f; padding: 32px; border-radius: 6px; }
+  h1 { text-align: center; font-size: 20px; margin: 0 0 4px; color: #1e3a5f; }
+  .sub { text-align: center; font-size: 13px; color: #475569; margin-bottom: 24px; }
+  p { line-height: 1.75; font-size: 14px; }
+  .sigs { display: flex; justify-content: space-between; margin-top: 56px; gap: 32px; }
+  .sig { flex: 1; text-align: center; border-top: 1px solid #334155; padding-top: 6px; font-size: 12px; }
+  .foot { margin-top: 28px; font-size: 10px; color: #64748b; text-align: center; }
+</style></head><body>
+  <div class="frame">
+    <h1>${escapeHtmlSec(churchName)}</h1>
+    <div class="sub">${escapeHtmlSec(titleMap[doc.kind])} • Emissão: ${escapeHtmlSec(issueBr)}</div>
+    ${bodyHtml}
+    ${doc.notes ? `<p><em>Observações: ${escapeHtmlSec(doc.notes)}</em></p>` : ""}
+    <div class="sigs">
+      <div class="sig">${escapeHtmlSec(doc.pastorName || "Pastor Presidente")}</div>
+      <div class="sig">${escapeHtmlSec(doc.secretaryName || "Secretário(a) Geral")}</div>
+    </div>
+    <div class="foot">Documento gerado sob demanda pelo SynapSys (Zero File Storage) • Código: ${escapeHtmlSec(authCode)}</div>
+  </div>
+  <script>window.print()</script>
+</body></html>`;
+}
+
+export function buildPrintableLabelsHtml(
+  churchName: string,
+  labels: NonNullable<SecretariatReportTableResult["labelsData"]>
+): string {
+  const cells = labels
+    .map(
+      (l) => `<div class="lbl">
+        <div class="nm">${escapeHtmlSec(l.name)} ${l.matricula ? `<span>#${escapeHtmlSec(l.matricula)}</span>` : ""}</div>
+        <div>${escapeHtmlSec(l.address)}</div>
+        <div>${escapeHtmlSec(l.neighborhoodCity)}</div>
+        <div>CEP: ${escapeHtmlSec(l.cep)} • ${escapeHtmlSec(l.congregation)}</div>
+      </div>`
+    )
+    .join("");
+  return `<!doctype html>
+<html lang="pt-BR"><head><meta charset="utf-8" /><title>Etiquetas — ${escapeHtmlSec(churchName)}</title>
+<style>
+  body { font-family: Arial, sans-serif; margin: 12mm; }
+  .grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 6mm; }
+  .lbl { border: 1px dashed #94a3b8; padding: 6px 8px; font-size: 10px; line-height: 1.35; break-inside: avoid; min-height: 25mm; }
+  .nm { font-weight: 700; font-size: 11px; margin-bottom: 2px; }
+  .nm span { font-weight: 400; color: #64748b; }
+</style></head><body><div class="grid">${cells}</div><script>window.print()</script></body></html>`;
+}
