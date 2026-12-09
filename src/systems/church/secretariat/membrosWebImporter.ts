@@ -279,7 +279,8 @@ export function parseMembrosWebMembersCsv(text: string): {
       name: rawName || `Membro #${matricula}`,
       phone: cleanTextValue(pick(r, ["fone", "telefone", "celular", "whatsapp", "contato"])),
       birthDate: parseFlexibleBrDate(pick(r, ["dtnascimento", "datanascimento", "nascimento", "dtnasc"])),
-      congregation: cleanTextValue(pick(r, ["igreja", "congregacao", "unidade", "nomeigreja"])),
+      // Espaços repetidos no nome da igreja criariam uma congregação duplicada.
+      congregation: cleanTextValue(pick(r, ["igreja", "congregacao", "unidade", "nomeigreja"]))?.replace(/\s+/g, " "),
       role: cleanTextValue(pick(r, ["cargo", "cargoeclesiastico", "funcao"])),
       address,
       neighborhood: cleanTextValue(pick(r, ["bairro"])),
