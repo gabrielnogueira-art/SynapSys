@@ -10,7 +10,7 @@ export type Database = {
   // Allows to automatically instantiate createClient with right options
   // instead of createClient<Database, { PostgrestVersion: 'XX' }>(URL, KEY)
   __InternalSupabase: {
-    PostgrestVersion: "14.5"
+    PostgrestVersion: "14.18"
   }
   public: {
     Tables: {
@@ -22,6 +22,7 @@ export type Database = {
           name: string
           teacher_student_id: number | null
         }
+        ComputedFields: never
         Insert: {
           congregation_id?: string | null
           created_at?: string
@@ -62,6 +63,7 @@ export type Database = {
           name: string
           regional_id: string | null
         }
+        ComputedFields: never
         Insert: {
           created_at?: string
           headquarters_id: string
@@ -103,6 +105,7 @@ export type Database = {
           ministry_id: string
           name: string
         }
+        ComputedFields: never
         Insert: {
           city?: string | null
           created_at?: string
@@ -140,6 +143,7 @@ export type Database = {
           president_pastor: string | null
           state: string | null
         }
+        ComputedFields: never
         Insert: {
           brand_primary_hsl?: string | null
           church_limit?: number | null
@@ -182,6 +186,7 @@ export type Database = {
           status: string
           user_id: string | null
         }
+        ComputedFields: never
         Insert: {
           created_at?: string
           decided_at?: string | null
@@ -246,19 +251,20 @@ export type Database = {
       platform_contract_directory: {
         Row: {
           created_at: string
-          data: Json
+          data: NonNullable<Json>
           id: string
           updated_at: string
         }
+        ComputedFields: never
         Insert: {
           created_at?: string
-          data: Json
+          data: NonNullable<Json>
           id: string
           updated_at?: string
         }
         Update: {
           created_at?: string
-          data?: Json
+          data?: NonNullable<Json>
           id?: string
           updated_at?: string
         }
@@ -276,15 +282,16 @@ export type Database = {
         Row: {
           code: string
           created_at: string
-          data: Json
+          data: NonNullable<Json>
           id: string
           ministry_id: string | null
           updated_at: string
         }
+        ComputedFields: never
         Insert: {
           code: string
           created_at?: string
-          data: Json
+          data: NonNullable<Json>
           id: string
           ministry_id?: string | null
           updated_at?: string
@@ -292,7 +299,7 @@ export type Database = {
         Update: {
           code?: string
           created_at?: string
-          data?: Json
+          data?: NonNullable<Json>
           id?: string
           ministry_id?: string | null
           updated_at?: string
@@ -312,17 +319,18 @@ export type Database = {
           access_level: string
           contract_id: string
           created_at: string
-          data: Json
+          data: NonNullable<Json>
           id: string
           status: string
           updated_at: string
           user_id: string
         }
+        ComputedFields: never
         Insert: {
           access_level?: string
           contract_id: string
           created_at?: string
-          data?: Json
+          data?: NonNullable<Json>
           id?: string
           status?: string
           updated_at?: string
@@ -332,7 +340,7 @@ export type Database = {
           access_level?: string
           contract_id?: string
           created_at?: string
-          data?: Json
+          data?: NonNullable<Json>
           id?: string
           status?: string
           updated_at?: string
@@ -352,21 +360,22 @@ export type Database = {
         Row: {
           contract_id: string
           created_at: string
-          data: Json
+          data: NonNullable<Json>
           module_key: string
           updated_at: string
         }
+        ComputedFields: never
         Insert: {
           contract_id: string
           created_at?: string
-          data: Json
+          data: NonNullable<Json>
           module_key: string
           updated_at?: string
         }
         Update: {
           contract_id?: string
           created_at?: string
-          data?: Json
+          data?: NonNullable<Json>
           module_key?: string
           updated_at?: string
         }
@@ -385,15 +394,16 @@ export type Database = {
           contract_id: string
           created_at: string
           created_by: string
-          data: Json
+          data: NonNullable<Json>
           id: string
           updated_at: string
         }
+        ComputedFields: never
         Insert: {
           contract_id: string
           created_at?: string
           created_by?: string
-          data: Json
+          data: NonNullable<Json>
           id?: string
           updated_at?: string
         }
@@ -401,7 +411,7 @@ export type Database = {
           contract_id?: string
           created_at?: string
           created_by?: string
-          data?: Json
+          data?: NonNullable<Json>
           id?: string
           updated_at?: string
         }
@@ -420,6 +430,7 @@ export type Database = {
           created_at: string
           id: number
         }
+        ComputedFields: never
         Insert: {
           created_at?: string
           id?: number
@@ -437,6 +448,7 @@ export type Database = {
           id: string
           name: string
         }
+        ComputedFields: never
         Insert: {
           created_at?: string
           headquarters_id: string
@@ -480,6 +492,7 @@ export type Database = {
           total_present: number | null
           visitors: number | null
         }
+        ComputedFields: never
         Insert: {
           bibles?: number | null
           cash_difference?: number | null
@@ -542,6 +555,7 @@ export type Database = {
           name: string
           phone: string | null
         }
+        ComputedFields: never
         Insert: {
           active?: boolean | null
           address?: string | null
@@ -581,6 +595,7 @@ export type Database = {
           updated_at: string
           value: Json | null
         }
+        ComputedFields: never
         Insert: {
           description?: string | null
           key: string
@@ -602,6 +617,7 @@ export type Database = {
           id: string
           user_id: string
         }
+        ComputedFields: never
         Insert: {
           class_id: number
           created_at?: string
@@ -635,6 +651,7 @@ export type Database = {
           role: Database["public"]["Enums"]["app_role"]
           user_id: string
         }
+        ComputedFields: never
         Insert: {
           congregation_id?: string | null
           created_at?: string
