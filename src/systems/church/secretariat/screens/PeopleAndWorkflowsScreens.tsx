@@ -1,7 +1,10 @@
 import { useEffect, useMemo, useState } from "react";
 import {
   AlertTriangle,
+  ArrowDown,
   ArrowRightLeft,
+  ArrowUp,
+  ArrowUpDown,
   Building2,
   CheckCircle2,
   FileSpreadsheet,
@@ -50,6 +53,9 @@ import {
 } from "../membrosWebImporter";
 import { EditableAuxSelect } from "./AuxCadastrosScreens";
 import { useToast } from "@/hooks/use-toast";
+import { supabase } from "@/integrations/supabase/client";
+import { forgetMemberPhoto, MEMBER_PHOTO_BUCKET, MemberPhoto } from "../MemberPhoto";
+import { findMembers, MemberSortKey, SortDirection, sortMembers } from "../memberSearch";
 
 function emptyMember(category: "membro" | "outro", defaultCongregation: string): FullSecretariatMember {
   return {
@@ -77,7 +83,8 @@ function emptyMember(category: "membro" | "outro", defaultCongregation: string):
  * Cadastro de Pessoas — Membros (6 sub-abas) e Pessoas - Outros (5 sub-abas, Matrícula desabilitada)
  */
 export function PeopleRegistryTab({ category = "membro" }: { category?: "membro" | "outro" }) {
-  const { store, congregationOptions, canWrite, saveMember, deleteMember } = useChurchSecretariat();
+  const { store, congregationOptions, canWrite, saveMember, deleteMember, contractId } = useChurchSecretariat();
+  const { toast } = useToast();
   const isOutro = category === "outro";
 
   const scopedMembers = useMemo(
@@ -103,6 +110,67 @@ export function PeopleRegistryTab({ category = "membro" }: { category?: "membro"
   const [statusFilter, setStatusFilter] = useState("TODOS");
   const [page, setPage] = useState(0);
   const PAGE_SIZE = 50;
+  const [sortKey, setSortKey] = useState<MemberSortKey>("matricula");
+  const [sortDir, setSortDir] = useState<SortDirection>("asc");
+  const [quickQuery, setQuickQuery] = useState("");
+  const [uploadingPhoto, setUploadingPhoto] = useState(false);
+
+  const toggleSort = (key: MemberSortKey) => {
+    if (sortKey === key) setSortDir((d) => (d === "asc" ? "desc" : "asc"));
+    else {
+      setSortKey(key);
+      setSortDir("asc");
+    }
+    setPage(0);
+  };
+
+  const openMember = (m: FullSecretariatMember) => {
+    const idx = scopedMembers.findIndex((x) => x.id === m.id);
+    setCursor(idx >= 0 ? idx : 0);
+    setDraft(m);
+    setEditing(false);
+    setSubTab("principais");
+  };
+
+  /** Busca direta: uma única pessoa abre a ficha; várias abrem a lista já filtrada. */
+  const runQuickSearch = () => {
+    const q = quickQuery.trim();
+    if (!q) return;
+    const found = findMembers(scopedMembers, q);
+    if (found.length === 1) {
+      openMember(found[0]);
+      setQuickQuery("");
+      return;
+    }
+    setSearch(q);
+    setCongFilter("TODAS");
+    setStatusFilter("TODOS");
+    setPage(0);
+    setEditing(false);
+    setSubTab("localizar");
+    if (found.length === 0) toast({ title: "Nenhuma pessoa encontrada", description: `Busca: ${q}` });
+  };
+
+  const handlePhotoFile = async (file?: File | null) => {
+    if (!file) return;
+    if (!file.type.startsWith("image/") || file.size > 2 * 1024 * 1024) {
+      toast({ title: "Foto não aceita", description: "Envie uma imagem de até 2 MB.", variant: "destructive" });
+      return;
+    }
+    setUploadingPhoto(true);
+    const key = draft.matricula ?? (draft.id || `novo-${Date.now()}`);
+    const path = `${contractId}/${key}.jpg`;
+    const { error } = await supabase.storage
+      .from(MEMBER_PHOTO_BUCKET)
+      .upload(path, file, { upsert: true, contentType: file.type });
+    setUploadingPhoto(false);
+    if (error) {
+      toast({ title: "Não foi possível enviar a foto", description: error.message, variant: "destructive" });
+      return;
+    }
+    forgetMemberPhoto(path);
+    setDraft((d) => ({ ...d, photoPath: path }));
+  };
 
   // Sub-tab quick inputs
   const [newFam, setNewFam] = useState({ name: "", relationship: "Filho(a)", relatedMatricula: "" });
@@ -129,16 +197,13 @@ export function PeopleRegistryTab({ category = "membro" }: { category?: "membro"
   }, [scopedMembers, cursor, editing, category, congregationOptions]);
 
   const filtered = useMemo(() => {
-    const q = search.trim().toLowerCase();
-    return scopedMembers.filter((m) => {
+    const base = scopedMembers.filter((m) => {
       if (congFilter !== "TODAS" && m.congregation !== congFilter) return false;
       if (statusFilter !== "TODOS" && m.status !== statusFilter) return false;
-      if (!q) return true;
-      return `${m.matricula ?? ""} ${m.name} ${m.cpf ?? ""} ${m.phone ?? ""} ${m.role} ${m.congregation}`
-        .toLowerCase()
-        .includes(q);
+      return true;
     });
-  }, [scopedMembers, search, congFilter, statusFilter]);
+    return sortMembers(findMembers(base, search), sortKey, sortDir);
+  }, [scopedMembers, search, congFilter, statusFilter, sortKey, sortDir]);
 
   const pageCount = Math.max(1, Math.ceil(filtered.length / PAGE_SIZE));
   const pagedRows = useMemo(
@@ -207,6 +272,30 @@ export function PeopleRegistryTab({ category = "membro" }: { category?: "membro"
         onSearchTab={() => setSubTab("localizar")}
       />
 
+      {!editing && (
+        <form
+          className="flex flex-wrap items-center gap-2 px-3 py-2 border-b border-border bg-card"
+          onSubmit={(e) => {
+            e.preventDefault();
+            runQuickSearch();
+          }}
+        >
+          <div className="relative flex-1 min-w-[220px] max-w-md">
+            <Search className="h-4 w-4 text-muted-foreground absolute left-2.5 top-2.5" />
+            <Input
+              className="pl-8"
+              aria-label="Buscar pessoa"
+              placeholder="Buscar por matrícula, nome, CPF ou telefone e pressionar Enter"
+              value={quickQuery}
+              onChange={(e) => setQuickQuery(e.target.value)}
+            />
+          </div>
+          <Button type="submit" size="sm" variant="outline">
+            Buscar
+          </Button>
+        </form>
+      )}
+
       <div className="flex flex-wrap items-center gap-1 px-3 pt-2 border-b border-border bg-muted/40">
         {(
           [
@@ -236,6 +325,28 @@ export function PeopleRegistryTab({ category = "membro" }: { category?: "membro"
       <div className="p-4">
         {subTab === "principais" && (
           <div className="space-y-4">
+            <div className="flex items-center gap-3">
+              <MemberPhoto path={draft.photoPath} name={draft.name || "pessoa"} className="h-24 w-[72px]" />
+              <div className="text-xs text-muted-foreground space-y-1">
+                <div className="text-sm font-medium text-foreground">
+                  {draft.matricula ? `#${draft.matricula} · ` : ""}
+                  {draft.name || "Novo cadastro"}
+                </div>
+                {draft.statusReason && <div>Situação: {draft.status} — {draft.statusReason}</div>}
+                {editing && (
+                  <label className="inline-flex items-center gap-2 cursor-pointer text-primary">
+                    <input
+                      type="file"
+                      accept="image/*"
+                      className="sr-only"
+                      disabled={uploadingPhoto}
+                      onChange={(e) => void handlePhotoFile(e.target.files?.[0])}
+                    />
+                    {uploadingPhoto ? "Enviando foto..." : draft.photoPath ? "Trocar foto" : "Adicionar foto"}
+                  </label>
+                )}
+              </div>
+            </div>
             <div className="grid grid-cols-1 md:grid-cols-12 gap-3">
               <div className="md:col-span-2 space-y-1">
                 <Label className="text-xs">Matrícula</Label>
@@ -328,7 +439,7 @@ export function PeopleRegistryTab({ category = "membro" }: { category?: "membro"
                   disabled={!editing}
                   value={draft.gender || "__none__"}
                   onValueChange={(v) =>
-                    setDraft({ ...draft, gender: v === "__none__" ? undefined : (v as "M" | "F") })
+                    setDraft({ ...draft, gender: v === "__none__" ? undefined : (v as "M" | "F"), genderInferred: false })
                   }
                 >
                   <SelectTrigger>
@@ -968,12 +1079,28 @@ export function PeopleRegistryTab({ category = "membro" }: { category?: "membro"
               <Table>
                 <TableHeader>
                   <TableRow>
-                    <TableHead className="w-24">Matrícula</TableHead>
-                    <TableHead>Nome</TableHead>
-                    <TableHead>Cargo</TableHead>
-                    <TableHead>Igreja</TableHead>
+                    {(
+                      [
+                        ["matricula", "Matrícula", "w-28"],
+                        ["name", "Nome", ""],
+                        ["role", "Cargo", ""],
+                        ["congregation", "Igreja", ""],
+                      ] as const
+                    ).map(([key, label, width]) => (
+                      <TableHead key={key} className={width} aria-sort={sortKey === key ? (sortDir === "asc" ? "ascending" : "descending") : "none"}>
+                        <button type="button" className="inline-flex items-center gap-1 hover:text-foreground" onClick={() => toggleSort(key)}>
+                          {label}
+                          {sortKey !== key ? <ArrowUpDown className="h-3 w-3 opacity-50" /> : sortDir === "asc" ? <ArrowUp className="h-3 w-3" /> : <ArrowDown className="h-3 w-3" />}
+                        </button>
+                      </TableHead>
+                    ))}
                     <TableHead>Telefone</TableHead>
-                    <TableHead>Situação</TableHead>
+                    <TableHead aria-sort={sortKey === "status" ? (sortDir === "asc" ? "ascending" : "descending") : "none"}>
+                      <button type="button" className="inline-flex items-center gap-1 hover:text-foreground" onClick={() => toggleSort("status")}>
+                        Situação
+                        {sortKey !== "status" ? <ArrowUpDown className="h-3 w-3 opacity-50" /> : sortDir === "asc" ? <ArrowUp className="h-3 w-3" /> : <ArrowDown className="h-3 w-3" />}
+                      </button>
+                    </TableHead>
                   </TableRow>
                 </TableHeader>
                 <TableBody>
@@ -981,13 +1108,7 @@ export function PeopleRegistryTab({ category = "membro" }: { category?: "membro"
                     <TableRow
                       key={m.id}
                       className="cursor-pointer hover:bg-muted/60"
-                      onClick={() => {
-                        const idx = scopedMembers.findIndex((x) => x.id === m.id);
-                        setCursor(idx >= 0 ? idx : 0);
-                        setDraft(m);
-                        setEditing(false);
-                        setSubTab("principais");
-                      }}
+                      onClick={() => openMember(m)}
                     >
                       <TableCell className="text-xs font-mono">#{m.matricula ?? "-"}</TableCell>
                       <TableCell className="text-xs font-medium">{m.name}</TableCell>

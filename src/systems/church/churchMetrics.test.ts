@@ -171,6 +171,58 @@ describe("computeSecretariatDashboardMetrics", () => {
     assert.equal(metrics.roleDistribution.length, 3);
     assert.equal(metrics.latestRegistrations[0]?.id, "1");
   });
+  it("conta como membro ativo só quem está ativo em igreja ativa e usa faixas etárias sem sobreposição", () => {
+    const refDate = new Date(2026, 11, 9);
+    const base = { role: "MB", status: "Ativo", phone: "", congregation: "Igreja Sede" };
+    const members = [
+      { ...base, id: "a", name: "A", birthDate: "2025-06-01", gender: "F" as const }, // 1 ano: fora das faixas
+      { ...base, id: "b", name: "B", birthDate: "2015-01-01", gender: "M" as const }, // 11: criança
+      { ...base, id: "c", name: "C", birthDate: "2009-01-01", gender: "F" as const }, // 17: adolescente
+      { ...base, id: "d", name: "D", birthDate: "2008-01-01", gender: "M" as const }, // 18: jovem
+      { ...base, id: "e", name: "E", birthDate: "1990-01-01", role: "DCA" }, // 36: adulto, sexo não informado
+      { ...base, id: "f", name: "F", birthDate: "1950-01-01", gender: "F" as const }, // idoso
+      { ...base, id: "g", name: "G", birthDate: "1980-01-01", congregation: "  carpina - PE " }, // igreja inativa
+      { ...base, id: "h", name: "H", birthDate: "1980-01-01", status: "Inativo" },
+    ];
+    const m = computeSecretariatDashboardMetrics(
+      members,
+      [
+        { id: "u1", name: "Igreja Sede", status: "Ativa" },
+        { id: "u2", name: "CARPINA - PE", status: "Inativa" },
+      ],
+      refDate,
+      { roleLabels: { MB: "MEMBRO", DCA: "DIACONISA" } }
+    );
+    assert.equal(m.activeCount, 6);
+    assert.equal(m.activeInInactiveUnitsCount, 1);
+    assert.equal(m.inactiveCount, 1);
+    assert.equal(m.activeUnitsCount, 1);
+    assert.deepEqual(
+      m.ageBrackets.map((b) => b.total),
+      [1, 1, 1, 1, 1]
+    );
+    assert.equal(m.outsideBracketsCount, 1);
+    // 09/12/2026 é quarta: a semana vai de domingo 06/12 a sábado 12/12.
+    const week = computeSecretariatDashboardMetrics(
+      [
+        { ...base, id: "w1", name: "W1", birthDate: "1990-12-06" },
+        { ...base, id: "w2", name: "W2", birthDate: "1990-12-12" },
+        { ...base, id: "w3", name: "W3", birthDate: "1990-12-13" },
+      ],
+      [],
+      refDate
+    );
+    assert.deepEqual(week.birthdaysWeek.map((b) => b.member.id), ["w1", "w2"]);
+    assert.equal(m.unspecifiedGenderCount, 1);
+    assert.deepEqual(
+      m.roleDistribution.map((r) => [r.label, r.count]),
+      [
+        ["MEMBRO", 5],
+        ["DIACONISA", 1],
+      ]
+    );
+  });
+
 });
 
 describe("computeTreasuryReports & export helpers", () => {

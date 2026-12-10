@@ -54,7 +54,11 @@ export interface CountShareRow {
 
 export interface SecretariatDashboardMetrics {
   totalMembers: number;
+  /** Pessoas ativas em igrejas ativas (critério do painel de origem). */
   activeCount: number;
+  /** Pessoas com situação "Ativo" cuja igreja está inativa. */
+  activeInInactiveUnitsCount: number;
+  /** Pessoas com situação diferente de "Ativo". */
   inactiveCount: number;
   maleCount: number;
   femaleCount: number;
@@ -68,6 +72,8 @@ export interface SecretariatDashboardMetrics {
   birthdaysMonth: BirthdayItem[];
   ageBrackets: AgeBracketRow[];
   missingBirthDateCount: number;
+  /** Ativos com data de nascimento que não cai em nenhuma faixa (idade inválida ou abaixo de 2 anos). */
+  outsideBracketsCount: number;
   latestRegistrations: SecretariatMemberLike[];
   roleDistribution: CountShareRow[];
   topProfessions: CountShareRow[];
@@ -194,23 +200,44 @@ function daysUntilBirthday(month: number, day: number, refDate: Date): number {
   return Math.round((candidate.getTime() - refMid.getTime()) / 86400000);
 }
 
+/**
+ * Faixas sem sobreposição, no mesmo critério do painel do Membros Web: cada pessoa entra
+ * em uma única faixa e a de crianças começa aos 2 anos completos.
+ */
 const AGE_BRACKET_DEFS = [
-  { id: "criancas", label: "Criança: 1 a 11 anos", min: 0, max: 11 },
-  { id: "adolescentes", label: "Adolescente: 12 a 18 anos", min: 12, max: 18 },
+  { id: "criancas", label: "Criança: 2 a 11 anos", min: 2, max: 11 },
+  { id: "adolescentes", label: "Adolescente: 12 a 17 anos", min: 12, max: 17 },
   { id: "jovens", label: "Jovens: 18 a 35 anos", min: 18, max: 35 },
-  { id: "adultos", label: "Adultos: 19 a 59 anos", min: 19, max: 59 },
-  { id: "idosos", label: "Idosos: 60 a 150 anos", min: 60, max: 150 },
+  { id: "adultos", label: "Adultos: 36 a 59 anos", min: 36, max: 59 },
+  { id: "idosos", label: "Idosos: 60 anos ou mais", min: 60, max: 150 },
 ] as const;
+
+export interface SecretariatDashboardOptions {
+  /** Converte a sigla gravada no cadastro (ex.: "MB") no nome do cargo (ex.: "MEMBRO"). */
+  roleLabels?: Record<string, string>;
+}
+
+const foldUnitName = (s: string) => foldText(s).replace(/\s+/g, " ");
 
 export function computeSecretariatDashboardMetrics(
   members: SecretariatMemberLike[],
   units: SecretariatUnitLike[],
-  referenceDate = new Date()
+  referenceDate = new Date(),
+  options: SecretariatDashboardOptions = {}
 ): SecretariatDashboardMetrics {
-  const activeMembers = members.filter((m) => m.status === "Ativo");
+  const inactiveUnitNames = new Set(
+    units.filter((u) => u.status && u.status !== "Ativa").map((u) => foldUnitName(u.name))
+  );
+  const statusActive = members.filter((m) => m.status === "Ativo");
+  // Membro ativo = situação "Ativo" em igreja ativa; igreja não cadastrada conta como ativa.
+  const activeMembers = statusActive.filter(
+    (m) => !inactiveUnitNames.has(foldUnitName(m.congregation || ""))
+  );
   const activeCount = activeMembers.length;
+  const activeInInactiveUnitsCount = statusActive.length - activeCount;
   const totalMembers = members.length;
-  const inactiveCount = totalMembers - activeCount;
+  const inactiveCount = totalMembers - statusActive.length;
+  let outsideBracketsCount = 0;
 
   let maleCount = 0;
   let femaleCount = 0;
@@ -222,6 +249,13 @@ export function computeSecretariatDashboardMetrics(
   const birthdaysToday: BirthdayItem[] = [];
   const birthdaysWeek: BirthdayItem[] = [];
   const birthdaysMonth: BirthdayItem[] = [];
+  // Semana corrente de domingo a sábado (mesmo critério do painel de origem), não "próximos 7 dias".
+  const weekPosition = new Map<string, number>();
+  for (let i = 0; i < 7; i++) {
+    const d = new Date(referenceDate.getFullYear(), referenceDate.getMonth(), referenceDate.getDate() - referenceDate.getDay() + i);
+    weekPosition.set(`${d.getMonth() + 1}-${d.getDate()}`, i);
+  }
+  const weekPos = (b: BirthdayItem) => weekPosition.get(`${b.month}-${b.day}`) ?? 99;
 
   const roleCounts = new Map<string, number>();
   const professionCounts = new Map<string, number>();
@@ -236,7 +270,8 @@ export function computeSecretariatDashboardMetrics(
     else if (m.gender === "F") femaleCount += 1;
     else unspecifiedGenderCount += 1;
 
-    const roleName = (m.role || "Membro").trim();
+    const rawRole = (m.role || "Membro").trim();
+    const roleName = options.roleLabels?.[rawRole] ?? rawRole;
     roleCounts.set(roleName, (roleCounts.get(roleName) ?? 0) + 1);
 
     const profName = m.profession?.trim();
@@ -263,22 +298,19 @@ export function computeSecretariatDashboardMetrics(
     };
 
     if (diffDays === 0) birthdaysToday.push(bItem);
-    if (diffDays >= 0 && diffDays <= 6) birthdaysWeek.push(bItem);
+    if (weekPosition.has(`${bParts.month}-${bParts.day}`)) birthdaysWeek.push(bItem);
     if (bParts.month === refMonth) birthdaysMonth.push(bItem);
 
-    if (ageNow !== null) {
-      AGE_BRACKET_DEFS.forEach((def, idx) => {
-        if (ageNow >= def.min && ageNow <= def.max) {
-          if (m.gender === "M") bracketCounts[idx].male += 1;
-          else if (m.gender === "F") bracketCounts[idx].female += 1;
-          else bracketCounts[idx].unspec += 1;
-        }
-      });
-    }
+    const idx = ageNow === null ? -1 : AGE_BRACKET_DEFS.findIndex((def) => ageNow >= def.min && ageNow <= def.max);
+    if (idx < 0) {
+      outsideBracketsCount += 1;
+    } else if (m.gender === "M") bracketCounts[idx].male += 1;
+    else if (m.gender === "F") bracketCounts[idx].female += 1;
+    else bracketCounts[idx].unspec += 1;
   }
 
   birthdaysToday.sort((a, b) => a.member.name.localeCompare(b.member.name));
-  birthdaysWeek.sort((a, b) => a.daysUntil - b.daysUntil || a.member.name.localeCompare(b.member.name));
+  birthdaysWeek.sort((a, b) => weekPos(a) - weekPos(b) || a.member.name.localeCompare(b.member.name));
   birthdaysMonth.sort((a, b) => a.day - b.day || a.member.name.localeCompare(b.member.name));
 
   const ageBrackets: AgeBracketRow[] = AGE_BRACKET_DEFS.map((def, idx) => {
@@ -298,7 +330,7 @@ export function computeSecretariatDashboardMetrics(
     };
   });
 
-  const latestRegistrations = [...members]
+  const latestRegistrations = [...activeMembers]
     .sort((a, b) => {
       const ca = a.createdAt ?? "";
       const cb = b.createdAt ?? "";
@@ -327,6 +359,7 @@ export function computeSecretariatDashboardMetrics(
   return {
     totalMembers,
     activeCount,
+    activeInInactiveUnitsCount,
     inactiveCount,
     maleCount,
     femaleCount,
@@ -340,6 +373,7 @@ export function computeSecretariatDashboardMetrics(
     birthdaysMonth,
     ageBrackets,
     missingBirthDateCount,
+    outsideBracketsCount,
     latestRegistrations,
     roleDistribution,
     topProfessions,

@@ -24,6 +24,7 @@ import {
 } from "@/components/ui/select";
 import { computeSecretariatDashboardMetrics } from "@/systems/church/churchMetrics";
 import { ChurchSecretariatProvider, useChurchSecretariat } from "./useChurchSecretariatStore";
+import { MemberPhoto } from "./MemberPhoto";
 import {
   AUX_CATALOG_LABELS,
   AuxCatalogKey,
@@ -234,9 +235,20 @@ const pct = (n: number) => `${n.toLocaleString("pt-BR", { maximumFractionDigits:
 export function SecretariatDashboard({ onOpen }: { onOpen: (screenId: string) => void }) {
   const { store, units, clientName } = useChurchSecretariat();
   const [birthdayScope, setBirthdayScope] = useState<"dia" | "semana" | "mes">("dia");
+  const roleLabels = useMemo(() => {
+    const map: Record<string, string> = {};
+    (store.auxCatalogs?.cargosEclesiasticos ?? []).forEach((c) => {
+      if (c.sigla?.trim() && c.name?.trim()) map[c.sigla.trim()] = c.name.trim();
+    });
+    return map;
+  }, [store.auxCatalogs]);
   const metrics = useMemo(
-    () => computeSecretariatDashboardMetrics(store.members, units),
-    [store.members, units]
+    () => computeSecretariatDashboardMetrics(store.members, units, new Date(), { roleLabels }),
+    [store.members, units, roleLabels]
+  );
+  const inferredGenderCount = useMemo(
+    () => store.members.filter((m) => m.genderInferred).length,
+    [store.members]
   );
 
   const birthdays =
@@ -299,12 +311,30 @@ export function SecretariatDashboard({ onOpen }: { onOpen: (screenId: string) =>
       })()}
 
       <div className="grid grid-cols-2 lg:grid-cols-5 gap-3">
-        <StatCard label="Pessoas ativas" value={nf(metrics.activeCount)} hint={`${nf(metrics.totalMembers)} no total`} />
-        <StatCard label="Inativas" value={nf(metrics.inactiveCount)} />
-        <StatCard label="Igrejas" value={nf(metrics.unitsCount)} hint={`${nf(metrics.activeUnitsCount)} ativas`} />
+        <StatCard
+          label="Membros ativos"
+          value={nf(metrics.activeCount)}
+          hint={
+            metrics.activeInInactiveUnitsCount > 0
+              ? `+ ${nf(metrics.activeInInactiveUnitsCount)} ativos em igrejas inativas`
+              : `${nf(metrics.totalMembers)} no total`
+          }
+        />
+        <StatCard label="Inativas" value={nf(metrics.inactiveCount)} hint={`${nf(metrics.totalMembers)} cadastros no total`} />
+        <StatCard label="Igrejas ativas" value={nf(metrics.activeUnitsCount)} hint={`${nf(metrics.unitsCount)} cadastradas`} />
         <StatCard label="Masculino" value={nf(metrics.maleCount)} hint={pct(metrics.malePct)} />
         <StatCard label="Feminino" value={nf(metrics.femaleCount)} hint={pct(metrics.femalePct)} />
       </div>
+
+      {(inferredGenderCount > 0 || metrics.unspecifiedGenderCount > 0) && (
+        <p className="text-xs text-muted-foreground">
+          {inferredGenderCount > 0 &&
+            "O sexo foi estimado pelo cargo e pelo primeiro nome, porque as listagens importadas não trazem esse campo. "}
+          {metrics.unspecifiedGenderCount > 0 &&
+            `${nf(metrics.unspecifiedGenderCount)} membro(s) ativo(s) seguem sem sexo informado. `}
+          Corrija na ficha da pessoa quando necessário.
+        </p>
+      )}
 
       <div className="grid grid-cols-1 xl:grid-cols-2 gap-4">
         <Panel
@@ -352,9 +382,12 @@ export function SecretariatDashboard({ onOpen }: { onOpen: (screenId: string) =>
             <ul className="divide-y divide-border max-h-72 overflow-auto text-sm">
               {metrics.latestRegistrations.map((m) => (
                 <li key={m.id} className="py-1.5 flex items-center justify-between gap-2">
-                  <span className="truncate">
-                    {m.matricula ? `#${m.matricula} ` : ""}
-                    {m.name}
+                  <span className="flex items-center gap-2 min-w-0">
+                    <MemberPhoto path={(m as { photoPath?: string }).photoPath} name={m.name} className="h-9 w-9" />
+                    <span className="truncate">
+                      {m.matricula ? `#${m.matricula} ` : ""}
+                      {m.name}
+                    </span>
                   </span>
                   <span className="text-xs text-muted-foreground shrink-0 truncate max-w-[45%]">
                     {m.congregation}
@@ -390,6 +423,12 @@ export function SecretariatDashboard({ onOpen }: { onOpen: (screenId: string) =>
               </tbody>
             </table>
           </div>
+          {metrics.outsideBracketsCount > 0 && (
+            <p className="text-[11px] text-muted-foreground mt-2">
+              {nf(metrics.outsideBracketsCount)} pessoa(s) com data de nascimento fora das faixas (menos de 2 anos ou
+              data inválida).
+            </p>
+          )}
           {metrics.missingBirthDateCount > 0 && (
             <p className="mt-2 text-[11px] text-muted-foreground">
               {nf(metrics.missingBirthDateCount)} pessoa(s) sem data de nascimento.
@@ -399,7 +438,7 @@ export function SecretariatDashboard({ onOpen }: { onOpen: (screenId: string) =>
 
         <div className="space-y-4">
           <Panel title="Cargos eclesiásticos">
-            <ShareList rows={metrics.roleDistribution.slice(0, 10)} />
+            <ShareList rows={metrics.roleDistribution} />
           </Panel>
           <Panel title="Top profissões">
             <ShareList rows={metrics.topProfessions} />

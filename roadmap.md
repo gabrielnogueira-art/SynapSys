@@ -31,7 +31,12 @@
 - [ ] Signed-in check of save/reload, RLS as a real contract user and the real AD Campos import: no signed-in test session is available for this backend; needs the owner to run it.
 
 
-## Secretaria — base AD Campos (2026-12-09)
-- [ ] Aplicar situação (ativo/inativo) por pessoa — aguarda o usuário enviar a listagem do Membros Web com a coluna Situação. Referência das fichas das igrejas: 7.025 ativos / 12.237 inativos; 6.754 ativos em igrejas ativas.
+## Secretaria — base AD Campos (2026-12-10)
+- [x] Situação por pessoa aplicada pela lista de ativos (7.025 ativos / 12.237 inativos; 6.754 em igrejas ativas), com profissão, bairro e motivo da situação.
+- [x] Fotos dos ativos (6.683) extraídas pela posição no cartão e gravadas em área privada.
+- [x] Painel alinhado à Dashboard do Membros Web (membros, igrejas, faixas, cargos, profissões, aniversariantes).
+- [x] Busca direta por matrícula/nome/CPF/telefone e ordenação por coluna em Pessoas.
+- [ ] Sexo real por pessoa: estimado por cargo e nome (2.521 H / 4.120 M / 113 sem identificação, contra 2.609 / 4.145 da referência) — aguarda exportação do Membros Web com o campo Sexo.
 - [ ] Importação da "Ficha Cadastral da Igreja" (.xls) direto na tela de Importação (endereços, telefones e contatos das igrejas ainda não foram carregados).
-- [ ] Validar com login real: carga das 19.262 pessoas e consulta por matrícula após a correção de leitura.
+- [ ] Demais planilhas da pasta (casais, protocolos, endereços) ainda não aproveitadas.
+- [ ] Validar com login real: painel, fotos e busca na Secretaria — não há sessão de teste para este backend.

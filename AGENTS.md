@@ -20,3 +20,6 @@
 - RLS on large contract-scoped tables compares `contract_id` against a once-per-query set (`contract_id = ANY((SELECT platform_private.accessible_module_contracts(key))::text[])`), never a per-row access function, so paged reads stay far from the statement timeout.
 - A failed read of relational module data is surfaced as a load error with retry, never rendered as an empty base, so a timeout cannot look like data loss.
 - Contract-wide administration (structure, branding, approvals) lives in the shared `ContractAdminPanel`, opened from both church layouts; module areas such as EBD do not host it inside a contract.
+- Member photos live in the private `church-member-photos` bucket under `<contract_id>/<matricula>.jpg`; rows keep only `photoPath` and screens request short-lived signed URLs through `MemberPhoto`, so photos never inflate member reads or become public.
+- Secretariat dashboard figures come only from `computeSecretariatDashboardMetrics` (active = status "Ativo" in an active church; non-overlapping age bands; Sunday–Saturday birthday week), so every layout shows the same totals as the source system.
+- People search and sorting go through the pure helpers in `memberSearch.ts` (exact matrícula first, accent-insensitive text, digits for CPF/phone) so every people picker behaves the same.

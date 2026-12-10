@@ -138,6 +138,10 @@ export interface FullSecretariatMember extends ChurchMember {
   meetingsEvents?: MemberMeetingEventRecord[];
   attachments?: MemberAttachmentMeta[];
   photoUrl?: string;
+  /** Caminho da foto na área privada de fotos (contrato/matrícula.jpg). */
+  photoPath?: string;
+  /** Sexo preenchido por estimativa (cargo e primeiro nome), ainda não conferido. */
+  genderInferred?: boolean;
   statusReason?: string;
   createdBy?: string;
 }
