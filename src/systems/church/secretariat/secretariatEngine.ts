@@ -1213,3 +1213,163 @@ export function buildPrintableLabelsHtml(
   .nm span { font-weight: 400; color: #64748b; }
 </style></head><body><div class="grid">${cells}</div><script>window.print()</script></body></html>`;
 }
+
+/**
+ * Ficha cadastral imprimível de uma pessoa da Secretaria.
+ * Gerada sob demanda a partir do cadastro aberto na tela (sem armazenar
+ * arquivo): a janela de impressão permite salvar em PDF ou imprimir.
+ * A foto, quando informada, entra por link temporário da área privada.
+ */
+export function buildPrintableMemberRecordHtml(params: {
+  member: FullSecretariatMember;
+  photoUrl?: string | null;
+  issuedAt?: Date;
+}): string {
+  const m = params.member;
+  const issued = params.issuedAt ?? new Date();
+  const issuedBr = issued.toLocaleDateString("pt-BR");
+  const genderLabel = m.gender === "M" ? "Masculino" : m.gender === "F" ? "Feminino" : "";
+  const addressLine = [
+    m.address,
+    m.addressNumber ? `nº ${m.addressNumber}` : "",
+    m.complement,
+    m.neighborhood,
+    m.city,
+    m.state,
+    m.cep ? `CEP ${m.cep}` : "",
+    m.country,
+  ]
+    .filter(Boolean)
+    .join(" — ");
+
+  const row = (label: string, value?: string | number | null) =>
+    value === undefined || value === null || String(value).trim() === ""
+      ? ""
+      : `<div class="field"><span>${escapeHtmlSec(label)}</span><strong>${escapeHtmlSec(value)}</strong></div>`;
+
+  const section = (title: string, fields: string) =>
+    fields.trim() === ""
+      ? ""
+      : `<section><h2>${escapeHtmlSec(title)}</h2><div class="grid">${fields}</div></section>`;
+
+  const principais = [
+    row("Matrícula", m.matricula ? `#${m.matricula}` : ""),
+    row("Nome completo", m.name),
+    row("Apelido", m.nickname),
+    row("Situação", m.statusReason ? `${m.status} — ${m.statusReason}` : m.status),
+    row("Igreja / Congregação", m.congregation),
+    row("Cargo eclesiástico", m.role),
+    row("Tipo de pessoa", m.personType),
+    row("Sexo", genderLabel),
+    row("Nascimento", m.birthDate ? formatIsoDateBr(m.birthDate) : ""),
+    row("Telefone / WhatsApp", m.phone),
+    row("E-mail", m.email),
+    row("Estado civil", m.maritalStatus),
+    row("Endereço", addressLine),
+  ].join("");
+
+  const complementares = [
+    row("CPF", m.cpf),
+    row("RG", [m.rg, m.rgIssuer].filter(Boolean).join(" / ")),
+    row("Matrícula convencional", m.conventionalMatricula),
+    row("Profissão", m.profession),
+    row("Grau de instrução", m.educationLevel),
+    row("Formação acadêmica", m.academicFormation),
+    row("Origem religiosa", m.religiousOrigin),
+    row("Batismo nas águas", m.baptismDate ? formatIsoDateBr(m.baptismDate) : ""),
+    row("Membro desde", m.memberSince ? formatIsoDateBr(m.memberSince) : ""),
+    row("Data de casamento", m.marriageDate ? formatIsoDateBr(m.marriageDate) : ""),
+    row("Cônjuge", m.spouseName),
+    row("Pai", m.fatherName),
+    row("Mãe", m.motherName),
+    row("Tipo sanguíneo", m.bloodType),
+    row("Naturalidade", [m.birthplace, m.birthState].filter(Boolean).join(" / ")),
+    row("Nacionalidade", m.nationality),
+    row("Funções", (m.functions ?? []).join(", ")),
+    row("Grupos", (m.groups ?? []).join(", ")),
+    row("Observações", m.notes),
+  ].join("");
+
+  const familiares = (m.familyLinks ?? [])
+    .map(
+      (f) =>
+        `<tr><td>${escapeHtmlSec(f.name)}</td><td>${escapeHtmlSec(f.relationship)}</td><td>${escapeHtmlSec(
+          f.relatedMatricula ? `#${f.relatedMatricula}` : "-"
+        )}</td></tr>`
+    )
+    .join("");
+  const familiaresHtml = familiares
+    ? `<section><h2>Familiares</h2><table><thead><tr><th>Nome</th><th>Parentesco</th><th>Matrícula</th></tr></thead><tbody>${familiares}</tbody></table></section>`
+    : "";
+
+  const historicos = (m.occurrences ?? [])
+    .map(
+      (o) =>
+        `<tr><td>${escapeHtmlSec(formatIsoDateBr(o.date))}</td><td>${escapeHtmlSec(o.occurrenceName)}</td><td>${escapeHtmlSec(
+          o.locality || "-"
+        )}</td><td>${escapeHtmlSec(o.notes || "-")}</td></tr>`
+    )
+    .join("");
+  const historicosHtml = historicos
+    ? `<section><h2>Históricos</h2><table><thead><tr><th>Data</th><th>Ocorrência</th><th>Local</th><th>Observações</th></tr></thead><tbody>${historicos}</tbody></table></section>`
+    : "";
+
+  const eventos = (m.meetingsEvents ?? [])
+    .map(
+      (e) =>
+        `<tr><td>${escapeHtmlSec(formatIsoDateBr(e.date))}</td><td>${escapeHtmlSec(e.title)}</td><td>${escapeHtmlSec(
+          e.kind === "evento" ? "Evento" : "Reunião"
+        )}</td><td>${e.present ? "Presente" : "Ausente"}</td></tr>`
+    )
+    .join("");
+  const eventosHtml = eventos
+    ? `<section><h2>Reuniões e Eventos</h2><table><thead><tr><th>Data</th><th>Título</th><th>Tipo</th><th>Presença</th></tr></thead><tbody>${eventos}</tbody></table></section>`
+    : "";
+
+  const photoHtml = params.photoUrl
+    ? `<img class="photo" src="${escapeHtmlSec(params.photoUrl)}" alt="Foto de ${escapeHtmlSec(m.name)}" />`
+    : `<div class="photo photo-empty">Sem foto</div>`;
+
+  return `<!doctype html>
+<html lang="pt-BR"><head><meta charset="utf-8" /><title>Ficha Cadastral — ${escapeHtmlSec(m.name)}${
+    m.matricula ? ` (#${escapeHtmlSec(m.matricula)})` : ""
+  }</title>
+<style>
+  body { font-family: Arial, sans-serif; color: #0f172a; margin: 24px; }
+  .sheet { max-width: 820px; margin: 0 auto; border: 1px solid #cbd5e1; border-radius: 8px; padding: 24px; }
+  header { display: flex; gap: 16px; align-items: center; border-bottom: 2px solid #1e3a5f; padding-bottom: 14px; margin-bottom: 16px; }
+  .photo { width: 84px; height: 112px; object-fit: cover; border-radius: 6px; border: 1px solid #cbd5e1; }
+  .photo-empty { display: flex; align-items: center; justify-content: center; background: #f1f5f9; color: #64748b; font-size: 11px; }
+  h1 { font-size: 18px; margin: 0 0 4px; color: #1e3a5f; }
+  .sub { font-size: 12px; color: #475569; line-height: 1.6; }
+  section { margin-top: 18px; }
+  h2 { font-size: 13px; text-transform: uppercase; letter-spacing: .4px; color: #1e3a5f; border-bottom: 1px solid #e2e8f0; padding-bottom: 4px; margin: 0 0 10px; }
+  .grid { display: grid; grid-template-columns: 1fr 1fr; gap: 8px 20px; }
+  .field span { display: block; font-size: 10px; text-transform: uppercase; color: #64748b; }
+  .field strong { font-size: 13px; font-weight: 600; }
+  table { width: 100%; border-collapse: collapse; font-size: 12px; }
+  th, td { border: 1px solid #e2e8f0; padding: 5px 7px; text-align: left; }
+  th { background: #f8fafc; }
+  .foot { margin-top: 22px; font-size: 10px; color: #64748b; text-align: center; }
+  @media print { body { margin: 0; } .sheet { border: none; } }
+</style></head><body>
+  <div class="sheet">
+    <header>
+      ${photoHtml}
+      <div>
+        <h1>Ficha Cadastral${m.matricula ? ` — #${escapeHtmlSec(m.matricula)}` : ""}</h1>
+        <div class="sub"><strong>${escapeHtmlSec(m.name)}</strong><br/>
+        ${escapeHtmlSec(m.congregation)}${m.role ? ` • ${escapeHtmlSec(m.role)}` : ""} • Situação: ${escapeHtmlSec(m.status)}<br/>
+        Emitida em ${escapeHtmlSec(issuedBr)} pela Secretaria</div>
+      </div>
+    </header>
+    ${section("Dados Principais", principais)}
+    ${section("Dados Complementares", complementares)}
+    ${familiaresHtml}
+    ${historicosHtml}
+    ${eventosHtml}
+    <div class="foot">Documento gerado sob demanda pelo SynapSys a partir do cadastro da Secretaria.</div>
+  </div>
+  <script>window.print()</script>
+</body></html>`;
+}
