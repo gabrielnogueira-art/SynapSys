@@ -1,73 +1,77 @@
-# Welcome to your Lovable project
+# SynapSys
 
-## Project info
+Plataforma de gestão para igrejas, construída como produto a partir do sistema
+originalmente criado para a EBD (Escola Bíblica Dominical). O SynapSys é a
+evolução desse sistema: além da EBD, reúne Secretaria Eclesiástica, Tesouraria
+e Comércio em uma única plataforma, com contratos isolados por cliente.
 
-**URL**: https://lovable.dev/projects/6fee6f7c-012c-42a5-8093-3077d295ae07
+> O sistema original da EBD segue em uso separadamente. Este repositório é o
+> SynapSys, o projeto oficial em evolução.
 
-## How can I edit this code?
+## Módulos
 
-There are several ways of editing your application.
+- **EBD** — gestão da Escola Bíblica Dominical: congregações, classes, alunos,
+  professores, chamadas e relatórios.
+- **Secretaria Eclesiástica** — base de membros (ativos e inativos), igrejas,
+  fotos dos membros, busca por matrícula, nome, CPF ou telefone, importações e
+  painel de indicadores.
+- **Tesouraria** — controle financeiro da igreja integrado à base de membros.
+- **Comércio** — módulo comercial da plataforma.
+- **Contratos e plataforma** — administração central de contratos, módulos
+  habilitados por cliente, identidade visual de cada cliente e links de acesso
+  próprios para portal e login.
 
-**Use Lovable**
+## Como funciona
 
-Simply visit the [Lovable Project](https://lovable.dev/projects/6fee6f7c-012c-42a5-8093-3077d295ae07) and start prompting.
+- Cada cliente opera em um **contrato isolado**: os dados de um contrato nunca
+  se misturam com os de outro.
+- O **Supabase** é a fonte oficial dos dados (contratos, membros, módulos e
+  solicitações), com regras de acesso (RLS) aplicadas no banco.
+- A identidade visual de cada cliente (nome, símbolo e cores) é aplicada no
+  portal e na tela de login daquele contrato.
 
-Changes made via Lovable will be committed automatically to this repo.
-
-**Use your preferred IDE**
-
-If you want to work locally using your own IDE, you can clone this repo and push changes. Pushed changes will also be reflected in Lovable.
-
-The only requirement is having Node.js & npm installed - [install with nvm](https://github.com/nvm-sh/nvm#installing-and-updating)
-
-Follow these steps:
-
-```sh
-# Step 1: Clone the repository using the project's Git URL.
-git clone <YOUR_GIT_URL>
-
-# Step 2: Navigate to the project directory.
-cd <YOUR_PROJECT_NAME>
-
-# Step 3: Install the necessary dependencies.
-npm i
-
-# Step 4: Start the development server with auto-reloading and an instant preview.
-npm run dev
-```
-
-**Edit a file directly in GitHub**
-
-- Navigate to the desired file(s).
-- Click the "Edit" button (pencil icon) at the top right of the file view.
-- Make your changes and commit the changes.
-
-**Use GitHub Codespaces**
-
-- Navigate to the main page of your repository.
-- Click on the "Code" button (green button) near the top right.
-- Select the "Codespaces" tab.
-- Click on "New codespace" to launch a new Codespace environment.
-- Edit files directly within the Codespace and commit and push your changes once you're done.
-
-## What technologies are used for this project?
-
-This project is built with:
+## Tecnologias
 
 - Vite
 - TypeScript
 - React
 - shadcn-ui
 - Tailwind CSS
+- Supabase
+- React Router
+- TanStack Query
 
-## How can I deploy this project?
+## Projeto no Lovable
 
-Simply open [Lovable](https://lovable.dev/projects/6fee6f7c-012c-42a5-8093-3077d295ae07) and click on Share -> Publish.
+O projeto oficial no Lovable é o
+[SynapSys](https://lovable.dev/projects/f4a7ea21-762d-4f06-8b9c-95738e610795),
+conectado a este repositório na branch `main`. Alterações feitas no Lovable são
+commitadas aqui automaticamente, e commits na `main` são refletidos no Lovable.
 
-## Can I connect a custom domain to my Lovable project?
+## Desenvolvimento local
 
-Yes, you can!
+Requer Node.js e npm instalados.
 
-To connect a domain, navigate to Project > Settings > Domains and click Connect Domain.
+```sh
+# 1. Clone o repositório
+git clone https://github.com/gabrielnogueira-art/SynapSys.git
 
-Read more here: [Setting up a custom domain](https://docs.lovable.dev/tips-tricks/custom-domain#step-by-step-guide)
+# 2. Entre na pasta do projeto
+cd SynapSys
+
+# 3. Instale as dependências
+npm i
+
+# 4. Configure as variáveis de ambiente do Supabase em um arquivo .env local
+#    (nunca versione segredos)
+
+# 5. Suba o servidor de desenvolvimento
+npm run dev
+```
+
+## Scripts
+
+- `npm run dev` — servidor de desenvolvimento com recarregamento automático
+- `npm run build` — build de produção
+- `npm run lint` — verificação de lint
+- `npm run preview` — pré-visualização do build
