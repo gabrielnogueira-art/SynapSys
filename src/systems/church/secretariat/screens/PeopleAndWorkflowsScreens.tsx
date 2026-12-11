@@ -7,6 +7,7 @@ import {
   ArrowUpDown,
   Building2,
   CheckCircle2,
+  Download,
   FileSpreadsheet,
   GitMerge,
   Plus,
@@ -43,7 +44,7 @@ import {
   MemberMeetingEventRecord,
   MemberOccurrenceRecord,
 } from "../secretariatTypes";
-import { formatIsoDateBr } from "../secretariatEngine";
+import { buildPrintableMemberRecordHtml, formatIsoDateBr } from "../secretariatEngine";
 import {
   decodeFileBufferSmart,
   ParsedChurchesRow,
@@ -54,7 +55,12 @@ import {
 import { EditableAuxSelect } from "./AuxCadastrosScreens";
 import { useToast } from "@/hooks/use-toast";
 import { supabase } from "@/integrations/supabase/client";
-import { forgetMemberPhoto, MEMBER_PHOTO_BUCKET, MemberPhoto } from "../MemberPhoto";
+import {
+  forgetMemberPhoto,
+  MEMBER_PHOTO_BUCKET,
+  MemberPhoto,
+  resolveMemberPhotoUrl,
+} from "../MemberPhoto";
 import { findMembers, MemberSortKey, SortDirection, sortMembers } from "../memberSearch";
 
 function emptyMember(category: "membro" | "outro", defaultCongregation: string): FullSecretariatMember {
@@ -98,10 +104,19 @@ export function PeopleRegistryTab({ category = "membro" }: { category?: "membro"
   const [cursor, setCursor] = useState(0);
   const [editing, setEditing] = useState(false);
   const [subTab, setSubTab] = useState<
-    "principais" | "complementares" | "eventos" | "familiares" | "historicos" | "localizar"
+    | "principais"
+    | "complementares"
+    | "eventos"
+    | "familiares"
+    | "historicos"
+    | "localizar"
+    | "download"
   >("principais");
+  // Tela de consulta: abre em branco, sem nenhuma pessoa carregada.
+  // Uma ficha só aparece depois de buscar/localizar (ou navegar pelos registros).
+  const [selectedId, setSelectedId] = useState<string | null>(null);
   const [draft, setDraft] = useState<FullSecretariatMember>(() =>
-    scopedMembers[0] ?? emptyMember(category, congregationOptions[0])
+    emptyMember(category, congregationOptions[0])
   );
 
   // Search & pagination (handles 19,000+ imported rows effortlessly)
@@ -127,9 +142,50 @@ export function PeopleRegistryTab({ category = "membro" }: { category?: "membro"
   const openMember = (m: FullSecretariatMember) => {
     const idx = scopedMembers.findIndex((x) => x.id === m.id);
     setCursor(idx >= 0 ? idx : 0);
+    setSelectedId(m.id);
     setDraft(m);
     setEditing(false);
     setSubTab("principais");
+  };
+
+  /** Navegação primeiro/anterior/próximo/último a partir da consulta em branco. */
+  const goToMember = (idx: number) => {
+    if (scopedMembers.length === 0) return;
+    const clamped = Math.min(Math.max(0, idx), scopedMembers.length - 1);
+    openMember(scopedMembers[clamped]);
+  };
+
+  const clearSelection = () => {
+    setSelectedId(null);
+    setDraft(emptyMember(category, congregationOptions[0]));
+    setEditing(false);
+  };
+
+  /** Download da ficha da pessoa aberta: janela de impressão pronta para salvar em PDF. */
+  const downloadMemberRecord = async () => {
+    if (!draft.id || !draft.name.trim()) {
+      toast({
+        title: "Nenhuma pessoa selecionada",
+        description: "Busque ou localize uma pessoa antes de baixar a ficha.",
+      });
+      return;
+    }
+    const photoUrl = draft.photoPath
+      ? await resolveMemberPhotoUrl(draft.photoPath).catch(() => null)
+      : null;
+    const html = buildPrintableMemberRecordHtml({ member: draft, photoUrl });
+    const win = window.open("", "_blank");
+    if (!win) {
+      toast({
+        title: "Janela bloqueada pelo navegador",
+        description: "Permita janelas pop-up para gerar a ficha em PDF.",
+        variant: "destructive",
+      });
+      return;
+    }
+    win.document.open();
+    win.document.write(html);
+    win.document.close();
   };
 
   /** Busca direta: uma única pessoa abre a ficha; várias abrem a lista já filtrada. */
@@ -189,12 +245,13 @@ export function PeopleRegistryTab({ category = "membro" }: { category?: "membro"
     notes: "",
   });
 
+  // Mantém a ficha aberta atualizada com a base, sem nunca carregar
+  // uma pessoa por conta própria na abertura da tela de consulta.
   useEffect(() => {
-    if (!editing) {
-      const idx = Math.min(cursor, Math.max(0, scopedMembers.length - 1));
-      setDraft(scopedMembers[idx] ?? emptyMember(category, congregationOptions[0]));
-    }
-  }, [scopedMembers, cursor, editing, category, congregationOptions]);
+    if (editing || !selectedId) return;
+    const fresh = scopedMembers.find((m) => m.id === selectedId);
+    if (fresh) setDraft(fresh);
+  }, [scopedMembers, editing, selectedId]);
 
   const filtered = useMemo(() => {
     const base = scopedMembers.filter((m) => {
@@ -221,6 +278,7 @@ export function PeopleRegistryTab({ category = "membro" }: { category?: "membro"
     });
     if (saved) {
       setEditing(false);
+      setSelectedId(saved.id);
       setDraft(saved);
     }
   };
@@ -231,7 +289,8 @@ export function PeopleRegistryTab({ category = "membro" }: { category?: "membro"
     const ok = await deleteMember(draft.id);
     if (ok) {
       setCursor((c) => Math.max(0, c - 1));
-      setEditing(false);
+      clearSelection();
+      setSubTab("principais");
     }
   };
 
@@ -243,32 +302,29 @@ export function PeopleRegistryTab({ category = "membro" }: { category?: "membro"
         canDelete={canWrite && Boolean(draft.id)}
         onNew={() => {
           setSubTab("principais");
+          setSelectedId(null);
           setDraft(emptyMember(category, congregationOptions[0]));
           setEditing(true);
         }}
-        onEdit={() => setEditing(true)}
+        onEdit={() => {
+          if (draft.id) setEditing(true);
+        }}
         onSave={() => void handleSave()}
         onCancel={() => {
           setEditing(false);
-          setDraft(scopedMembers[cursor] ?? emptyMember(category, congregationOptions[0]));
+          const current = selectedId
+            ? scopedMembers.find((m) => m.id === selectedId)
+            : undefined;
+          setDraft(current ?? emptyMember(category, congregationOptions[0]));
+          if (!current) setSelectedId(null);
         }}
-        onFirst={() => {
-          setEditing(false);
-          setCursor(0);
-        }}
-        onPrev={() => {
-          setEditing(false);
-          setCursor((c) => Math.max(0, c - 1));
-        }}
-        onNext={() => {
-          setEditing(false);
-          setCursor((c) => Math.min(Math.max(0, scopedMembers.length - 1), c + 1));
-        }}
-        onLast={() => {
-          setEditing(false);
-          setCursor(Math.max(0, scopedMembers.length - 1));
-        }}
+        onFirst={() => goToMember(0)}
+        onPrev={() => goToMember(selectedId ? cursor - 1 : 0)}
+        onNext={() => goToMember(selectedId ? cursor + 1 : 0)}
+        onLast={() => goToMember(scopedMembers.length - 1)}
         onDelete={() => void handleDelete()}
+        showPrint={Boolean(draft.id)}
+        onPrint={() => void downloadMemberRecord()}
         onSearchTab={() => setSubTab("localizar")}
       />
 
@@ -305,6 +361,7 @@ export function PeopleRegistryTab({ category = "membro" }: { category?: "membro"
             ["familiares", `Familiares (${draft.familyLinks?.length ?? 0})`],
             ["historicos", `Históricos (${draft.occurrences?.length ?? 0})`],
             ["localizar", `Localizar (${scopedMembers.length.toLocaleString("pt-BR")})`],
+            ["download", "Download da Ficha"],
           ] as const
         ).map(([id, label]) => (
           <button
@@ -330,7 +387,10 @@ export function PeopleRegistryTab({ category = "membro" }: { category?: "membro"
               <div className="text-xs text-muted-foreground space-y-1">
                 <div className="text-sm font-medium text-foreground">
                   {draft.matricula ? `#${draft.matricula} · ` : ""}
-                  {draft.name || "Novo cadastro"}
+                  {draft.name ||
+                    (editing
+                      ? "Novo cadastro"
+                      : "Nenhuma pessoa selecionada — busque por matrícula, nome, CPF ou telefone")}
                 </div>
                 {draft.statusReason && <div>Situação: {draft.status} — {draft.statusReason}</div>}
                 {editing && (
@@ -1017,6 +1077,52 @@ export function PeopleRegistryTab({ category = "membro" }: { category?: "membro"
                 )}
               </TableBody>
             </Table>
+          </div>
+        )}
+
+        {subTab === "download" && (
+          <div className="space-y-3">
+            {draft.id && draft.name.trim() ? (
+              <>
+                <div className="flex items-center gap-3">
+                  <MemberPhoto path={draft.photoPath} name={draft.name} className="h-24 w-[72px]" />
+                  <div className="text-xs text-muted-foreground space-y-1">
+                    <div className="text-sm font-medium text-foreground">
+                      {draft.matricula ? `#${draft.matricula} · ` : ""}
+                      {draft.name}
+                    </div>
+                    <div>
+                      {draft.congregation}
+                      {draft.role ? ` • ${draft.role}` : ""} • Situação: {draft.status}
+                    </div>
+                    <div>
+                      A ficha reúne dados principais, dados complementares, familiares,
+                      históricos e reuniões/eventos desta pessoa.
+                    </div>
+                  </div>
+                </div>
+                <Button type="button" onClick={() => void downloadMemberRecord()}>
+                  <Download className="h-4 w-4 mr-2" />
+                  Baixar ficha em PDF
+                </Button>
+                <p className="text-xs text-muted-foreground">
+                  Abre a ficha pronta para impressão: na janela que abrir, escolha
+                  “Salvar como PDF” para baixar o arquivo, ou imprima direto.
+                </p>
+              </>
+            ) : (
+              <div className="text-sm text-muted-foreground space-y-2">
+                <p>Nenhuma pessoa selecionada.</p>
+                <p>
+                  Busque por matrícula, nome, CPF ou telefone na barra acima, ou use a aba
+                  Localizar, e abra a ficha de quem você quer baixar.
+                </p>
+                <Button type="button" variant="outline" onClick={() => setSubTab("localizar")}>
+                  <Search className="h-4 w-4 mr-2" />
+                  Localizar pessoa
+                </Button>
+              </div>
+            )}
           </div>
         )}
 
