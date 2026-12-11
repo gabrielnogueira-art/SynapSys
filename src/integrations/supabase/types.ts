@@ -14,6 +14,60 @@ export type Database = {
   }
   public: {
     Tables: {
+      church_secretariat_children: {
+        Row: {
+          birth_date: string
+          congregation: string
+          contract_id: string
+          created_at: string
+          created_by: string
+          guardian_member_id: string
+          guardian_phone: string | null
+          id: string
+          name: string
+          notes: string | null
+          relationship: string
+          updated_at: string
+        }
+        ComputedFields: never
+        Insert: {
+          birth_date: string
+          congregation: string
+          contract_id: string
+          created_at?: string
+          created_by?: string
+          guardian_member_id: string
+          guardian_phone?: string | null
+          id?: string
+          name: string
+          notes?: string | null
+          relationship: string
+          updated_at?: string
+        }
+        Update: {
+          birth_date?: string
+          congregation?: string
+          contract_id?: string
+          created_at?: string
+          created_by?: string
+          guardian_member_id?: string
+          guardian_phone?: string | null
+          id?: string
+          name?: string
+          notes?: string | null
+          relationship?: string
+          updated_at?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "church_secretariat_children_contract_id_fkey"
+            columns: ["contract_id"]
+            isOneToOne: false
+            referencedRelation: "platform_contracts"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
       church_secretariat_members: {
         Row: {
           birth_date: string | null
@@ -85,6 +139,66 @@ export type Database = {
         Relationships: [
           {
             foreignKeyName: "church_secretariat_members_contract_id_fkey"
+            columns: ["contract_id"]
+            isOneToOne: false
+            referencedRelation: "platform_contracts"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      church_secretariat_submissions: {
+        Row: {
+          congregation: string
+          contract_id: string
+          created_at: string
+          data: NonNullable<Json>
+          feedback: string | null
+          history: NonNullable<Json>
+          id: string
+          linked_member_id: string | null
+          photo_path: string | null
+          reviewed_by: string | null
+          status: string
+          submission_type: string
+          submitted_by: string
+          updated_at: string
+        }
+        ComputedFields: never
+        Insert: {
+          congregation: string
+          contract_id: string
+          created_at?: string
+          data: NonNullable<Json>
+          feedback?: string | null
+          history?: NonNullable<Json>
+          id?: string
+          linked_member_id?: string | null
+          photo_path?: string | null
+          reviewed_by?: string | null
+          status?: string
+          submission_type?: string
+          submitted_by: string
+          updated_at?: string
+        }
+        Update: {
+          congregation?: string
+          contract_id?: string
+          created_at?: string
+          data?: NonNullable<Json>
+          feedback?: string | null
+          history?: NonNullable<Json>
+          id?: string
+          linked_member_id?: string | null
+          photo_path?: string | null
+          reviewed_by?: string | null
+          status?: string
+          submission_type?: string
+          submitted_by?: string
+          updated_at?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "church_secretariat_submissions_contract_id_fkey"
             columns: ["contract_id"]
             isOneToOne: false
             referencedRelation: "platform_contracts"
@@ -920,6 +1034,34 @@ export type Database = {
           data: Json
           id: string
         }[]
+      }
+      review_secretariat_proposal: {
+        Args: {
+          _action: string
+          _data?: Json
+          _feedback?: string
+          _id: string
+          _member_id?: string
+        }
+        Returns: Json
+      }
+      secretariat_access: { Args: { _contract_id: string }; Returns: Json }
+      secretariat_congregation_members: {
+        Args: { _contract_id: string; _query?: string }
+        Returns: Json
+      }
+      secretariat_is_sede: {
+        Args: { _contract_id: string; _write?: boolean }
+        Returns: boolean
+      }
+      submit_secretariat_proposal: {
+        Args: {
+          _contract_id: string
+          _data: Json
+          _id?: string
+          _photo_path?: string
+        }
+        Returns: string
       }
       teacher_has_class: {
         Args: { _class_id: number; _user_id: string }
