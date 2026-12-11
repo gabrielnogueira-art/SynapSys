@@ -23,3 +23,7 @@
 - Member photos live in the private `church-member-photos` bucket under `<contract_id>/<matricula>.jpg`; rows keep only `photoPath` and screens request short-lived signed URLs through `MemberPhoto`, so photos never inflate member reads or become public.
 - Secretariat dashboard figures come only from `computeSecretariatDashboardMetrics` (active = status "Ativo" in an active church; non-overlapping age bands; Sunday–Saturday birthday week), so every layout shows the same totals as the source system.
 - People search and sorting go through the pure helpers in `memberSearch.ts` (exact matrícula first, accent-insensitive text, digits for CPF/phone) so every people picker behaves the same.
+- Secretariat intake is a separate relational proposal queue; only a server-authorized headquarters reviewer can atomically link/update a member or allocate a new matrícula, so congregation submissions never change the official base directly.
+- Secretariat scope comes from the authenticated `secretariat_access` RPC and protected membership/hierarchy records; congregation workspaces bypass the full Secretariat provider in both layouts, and restrictive RLS also protects official data and photos.
+- Kids records live in a separate contract-scoped table with a validated guardian-member link, so children do not inflate official membership metrics.
+- Elevated Secretariat RPC implementations live in `platform_private` behind security-invoker public wrappers; each implementation validates the real caller, contract, state transition and any linked record.

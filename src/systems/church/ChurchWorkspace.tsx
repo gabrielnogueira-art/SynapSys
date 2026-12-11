@@ -48,6 +48,8 @@ import { useContractAccess } from "@/platform/useContractAccess";
 import { useUserRole } from "@/hooks/useUserRole";
 import { switchToOwnerMode, useViewerSession } from "@/platform/session";
 import { supabase } from "@/integrations/supabase/client";
+import { useSecretariatAccess } from "./secretariat/useSecretariatAccess";
+import { SecretariatIntakeScreen } from "./secretariat/screens/SecretariatIntakeScreen";
 
 interface ChurchWorkspaceProps {
   contract: PlatformContract;
@@ -65,6 +67,7 @@ export const ChurchWorkspace = ({ contract, overrides, initialArea }: ChurchWork
   const session = useViewerSession();
   const access = useContractAccess(contract.id);
   const role = useUserRole();
+  const secretariatAccess = useSecretariatAccess(contract.id);
 
   const effectiveAllowed =
     session.mode === "client"
@@ -83,14 +86,15 @@ export const ChurchWorkspace = ({ contract, overrides, initialArea }: ChurchWork
       : access.moduleLevels;
 
   const treasuryLevel = effectiveLevels?.igreja_tesouraria ?? "admin";
-  const secretariatLevel = effectiveLevels?.igreja_secretaria ?? "admin";
+  const secretariatLevel = secretariatAccess.access.canWrite ? (effectiveLevels?.igreja_secretaria ?? "admin") : "consulta";
 
   const enabledChurchModules = useMemo(
     () =>
       contract.activeModules.filter(
-        (m): m is ChurchModuleId => m.startsWith("igreja_") && isModuleAllowed(effectiveAllowed, m)
+        (m): m is ChurchModuleId => m.startsWith("igreja_") &&
+          (m === "igreja_secretaria" ? secretariatAccess.access.scope !== "none" : isModuleAllowed(effectiveAllowed, m))
       ),
-    [contract.activeModules, effectiveAllowed]
+    [contract.activeModules, effectiveAllowed, secretariatAccess.access.scope]
   );
 
   const showOverview = enabledChurchModules.length > 1;
@@ -359,6 +363,14 @@ export const ChurchWorkspace = ({ contract, overrides, initialArea }: ChurchWork
     isProfessor,
   ]);
 
+  if (secretariatAccess.loading || access.loading) {
+    return <div className="p-6 text-sm text-muted-foreground">Carregando acesso às áreas da igreja…</div>;
+  }
+
+  if (secretariatAccess.error) {
+    return <div className="p-6 space-y-3"><p className="text-destructive">Não foi possível verificar o acesso à Secretaria.</p><Button variant="outline" onClick={() => void secretariatAccess.reload()}>Tentar novamente</Button></div>;
+  }
+
   if (enabledChurchModules.length === 0) {
     return (
       <div className="min-h-screen flex items-center justify-center p-4 bg-slate-50">
@@ -398,6 +410,17 @@ export const ChurchWorkspace = ({ contract, overrides, initialArea }: ChurchWork
         </Card>
       </div>
     );
+  }
+
+  if (secretariatAccess.access.scope === "congregacao") {
+    const localModules = enabledChurchModules.filter(m => m === "igreja_secretaria" || m === "igreja_ebd");
+    const localArea = effectiveArea === "igreja_ebd" && localModules.includes("igreja_ebd") ? "igreja_ebd" : "igreja_secretaria";
+    return <div className="min-h-screen flex flex-col bg-background">
+      <ContractBanner contract={contract} activeModule={localArea} onSelectModule={m => setActiveArea(m)} />
+      <ClientShell contract={contract} activeArea={localArea} onSelectArea={setActiveArea} visibleModules={localModules} showOverview={false} customInstitutionTitle={overrides?.customBrandTitle} layoutMode={layoutMode} onChangeLayoutMode={handleChangeLayoutMode} sidebarItems={localModules.map(m => ({ id: m, label: m === "igreja_secretaria" ? "Secretaria da congregação" : "Portal EBD", icon: m === "igreja_secretaria" ? <Users className="h-4 w-4" /> : <BookOpen className="h-4 w-4" />, active: localArea === m, onClick: () => setActiveArea(m) }))}>
+        {localArea === "igreja_secretaria" ? <div className="p-3 sm:p-6"><SecretariatIntakeScreen contractId={contract.id} access={secretariatAccess.access} /></div> : <EbdPortal contract={contract} overrides={overrides} basePath={contract.entryPath} />}
+      </ClientShell>
+    </div>;
   }
 
   return (

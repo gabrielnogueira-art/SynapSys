@@ -50,9 +50,13 @@ import {
   SecretariatDocumentKind,
 } from "./screens/DocumentsAndPastoralScreens";
 import { SecretariatReportTab } from "./screens/SecretariatReportsScreens";
+import { SecretariatIntakeTab } from "./screens/SecretariatIntakeScreen";
+import { SecretariatKidsTab } from "./screens/SecretariatKidsScreen";
 
 export type SecretariatGroupId =
   | "dashboard"
+  | "triagem"
+  | "kids"
   | "pessoas"
   | "igrejas"
   | "documentos"
@@ -64,6 +68,8 @@ export type SecretariatGroupId =
 
 export const SECRETARIAT_GROUPS: Array<{ id: SecretariatGroupId; label: string; icon: LucideIcon }> = [
   { id: "dashboard", label: "Dashboard", icon: LayoutDashboard },
+  { id: "triagem", label: "Pré-cadastros das congregações", icon: ListChecks },
+  { id: "kids", label: "Área Kids", icon: Users },
   { id: "pessoas", label: "Pessoas & Fluxos", icon: Users },
   { id: "igrejas", label: "Igrejas & Cultos", icon: Building2 },
   { id: "documentos", label: "Emissão de Documentos", icon: FileBadge2 },
@@ -96,6 +102,8 @@ const REPORT_NUMBERS = Object.keys(SECRETARIAT_REPORT_TITLES)
   .sort((a, b) => a - b) as SecretariatReportNumber[];
 
 export const SECRETARIAT_SCREENS: SecretariatScreenDef[] = [
+  { id: "sec-triagem", title: "Pré-cadastros das Congregações", menuLabel: "Triagem de Pré-cadastros", group: "triagem", render: () => <SecretariatIntakeTab /> },
+  { id: "sec-kids", title: "Área Kids", menuLabel: "Área Kids", group: "kids", render: () => <SecretariatKidsTab /> },
   {
     id: "sec-dashboard",
     title: "Dashboard Secretaria",
