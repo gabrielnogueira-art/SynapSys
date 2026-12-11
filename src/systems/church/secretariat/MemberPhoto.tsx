@@ -8,7 +8,7 @@ const cache = new Map<string, { url: string; expiresAt: number }>();
 const pending = new Map<string, Promise<string | null>>();
 
 /** As fotos ficam em área privada: a tela pede um link temporário só quando vai exibir. */
-async function resolvePhotoUrl(path: string): Promise<string | null> {
+export async function resolveMemberPhotoUrl(path: string): Promise<string | null> {
   const hit = cache.get(path);
   if (hit && hit.expiresAt > Date.now()) return hit.url;
   const running = pending.get(path);
@@ -47,7 +47,7 @@ export function MemberPhoto({
       setUrl(null);
       return;
     }
-    void resolvePhotoUrl(path).then((u) => {
+    void resolveMemberPhotoUrl(path).then((u) => {
       if (alive) setUrl(u);
     });
     return () => {
