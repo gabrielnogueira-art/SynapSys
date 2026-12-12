@@ -28,4 +28,8 @@ describe("acesso da primeira etapa da Secretaria", () => {
     assert.equal(ageInBrasilia("2008-12-12", new Date("2026-12-12T03:00:00Z")), 18);
     assert.ok(validateChild({ name: "Ana", birthDate: "2008-12-12", congregation: "GALILEIA", guardianId: "m1", relationship: "Mãe" }, new Date("2026-12-12T03:00:00Z")));
   });
+  it("datas inválidas ou futuras não são aceitas", () => {
+    assert.equal(ageInBrasilia("2020-02-31", new Date("2026-12-11T23:46:00Z")), null);
+    assert.equal(ageInBrasilia("2027-01-01", new Date("2026-12-11T23:46:00Z")), null);
+  });
 });

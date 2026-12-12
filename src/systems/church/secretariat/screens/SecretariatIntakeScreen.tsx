@@ -19,7 +19,7 @@ import type { Tables, Json } from "@/integrations/supabase/types";
 
 type Proposal = Tables<"church_secretariat_submissions">;
 type Draft = Record<string, string>;
-const EMPTY: Draft = { submissionType: "inclusao", name: "", matricula: "", congregation: "", phone: "", cpf: "", email: "", birthDate: "", gender: "", role: "MB", address: "", neighborhood: "", city: "", state: "", profession: "", maritalStatus: "", notes: "", status: "Ativo" };
+const EMPTY: Draft = { submissionType: "inclusao", name: "", matricula: "", congregation: "", phone: "", cpf: "", email: "", birthDate: "", gender: "", role: "", address: "", neighborhood: "", city: "", state: "", profession: "", maritalStatus: "", notes: "", status: "Ativo" };
 const STATUS: Record<string, string> = { pendente: "Em análise", correcao: "Correção solicitada", aprovado: "Homologado", rejeitado: "Rejeitado" };
 const fields = [ ["name", "Nome completo"], ["cpf", "CPF"], ["birthDate", "Nascimento", "date"], ["phone", "Telefone"], ["email", "E-mail", "email"], ["role", "Cargo"], ["address", "Endereço"], ["neighborhood", "Bairro"], ["city", "Cidade"], ["state", "UF"], ["profession", "Profissão"], ["maritalStatus", "Estado civil"] ];
 
@@ -91,8 +91,10 @@ export function SecretariatIntakeScreen({ contractId, access, congregations = []
   const candidates = useMemo(() => {
     const own = members.filter(m => m.congregation === editing?.congregation);
     const q = matchQuery.trim() || draft.matricula || draft.cpf || draft.name;
-    return findMembers(own, q).slice(0, 30);
-  }, [members, editing?.congregation, matchQuery, draft.matricula, draft.cpf, draft.name]);
+    const found = findMembers(own, q).slice(0, 30);
+    const selected = own.find(m => m.id === linkId);
+    return selected && !found.some(m => m.id === selected.id) ? [selected, ...found] : found;
+  }, [members, editing?.congregation, matchQuery, draft.matricula, draft.cpf, draft.name, linkId]);
 
   function start(row?: Proposal) {
     setEditing(row ?? null); setDraft(row ? { ...dataDraft(row.data), submissionType: row.submission_type, congregation: row.congregation } : { ...EMPTY, congregation: access.congregation ?? "" });

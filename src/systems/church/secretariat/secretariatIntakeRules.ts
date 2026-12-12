@@ -21,6 +21,7 @@ export function ageInBrasilia(birthDate: string, now = new Date()) {
   const [y, m, d] = today.split("-").map(Number);
   const [by, bm, bd] = birthDate.split("-").map(Number);
   if (!by || !bm || !bd || birthDate > today) return null;
+  if (bm < 1 || bm > 12 || bd < 1 || bd > new Date(Date.UTC(by, bm, 0)).getUTCDate()) return null;
   const age = y - by - (m < bm || (m === bm && d < bd) ? 1 : 0);
   return Number.isFinite(age) ? age : null;
 }
