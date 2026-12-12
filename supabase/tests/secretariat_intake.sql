@@ -89,6 +89,8 @@ BEGIN
       VALUES(cid,marker,today-interval '6 years',marker,mid,'Pai');
       RAISE EXCEPTION USING ERRCODE='ZT001',MESSAGE='Congregation created Kids record';
     EXCEPTION WHEN insufficient_privilege THEN NULL;
+    WHEN SQLSTATE 'P0001' THEN
+      IF SQLERRM NOT LIKE '%mesmo contrato%' THEN RAISE; END IF;
     END;
 
     -- Rule: only a returned proposal can be corrected by its own sender.
