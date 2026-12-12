@@ -42,10 +42,12 @@
 - [ ] Validar com login real: painel, fotos e busca na Secretaria — não há sessão de teste para este backend.
 
 ## Secretaria — etapa 1: pré-cadastro e Área Kids
-- [ ] Pré-cadastro com dados e foto enviado pelas congregações, sem alteração direta da base oficial.
-- [ ] Triagem da Sede com aprovação/vinculação, rejeição ou solicitação de correção e auditoria.
-- [ ] Área Kids exclusiva da Sede, vinculada aos responsáveis e separada dos totais de membros.
-- [ ] Verificar isolamento de acessos, gravação e releitura; registrar eventual impedimento de sessão real.
+- [x] Pré-cadastro com dados e foto enviado pelas congregações, sem alteração direta da base oficial.
+- [x] Triagem da Sede com aprovação/vinculação, rejeição ou solicitação de correção e auditoria.
+- [x] Área Kids exclusiva da Sede, vinculada aos responsáveis e separada dos totais de membros.
+- [x] Testes transacionais com papel authenticated: envio, isolamento, aprovação única, correção, recusa de Kids à congregação; todos os registros fictícios desfeitos.
+- [x] Formulário e triagem conferidos em computador/celular com dados fictícios; entrada pública sem erros; testes de regras e métricas passaram.
+- [ ] Validar envio de foto, homologação e cadastro Kids pela interface com login real: Supabase externo não permite gerar sessão de teste autorizada.
 
 ## Etapas seguintes aprovadas (fora da etapa 1)
 Certificados e atas editáveis; departamentos com secretaria/tesouraria; caravanas; jornais Betel e revistas EBD; patrimônio; IBE; estoque. Todas exclusivas da Igreja Sede por enquanto.

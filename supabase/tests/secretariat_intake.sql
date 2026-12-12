@@ -108,3 +108,15 @@ BEGIN
   IF EXISTS(SELECT 1 FROM public.platform_memberships WHERE user_id IN (actor,reviewer)) OR EXISTS(SELECT 1 FROM public.church_secretariat_members WHERE name=marker) THEN RAISE EXCEPTION 'Test fixtures were not rolled back'; END IF;
   RAISE NOTICE 'Secretariat integration rules passed; all fixtures rolled back.';
 END $$;
+
+-- Rule: no two people can have the same matrícula inside one contract.
+DO $$
+BEGIN
+  BEGIN
+    INSERT INTO public.church_secretariat_members(contract_id,id,matricula,person_category,name,role,congregation,status,payload)
+    SELECT contract_id,gen_random_uuid()::text,matricula,person_category,name,role,congregation,status,payload
+    FROM public.church_secretariat_members WHERE matricula IS NOT NULL ORDER BY contract_id,matricula LIMIT 1;
+    RAISE EXCEPTION 'Duplicate matrícula was accepted';
+  EXCEPTION WHEN unique_violation THEN NULL;
+  END;
+END $$;

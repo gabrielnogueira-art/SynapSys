@@ -27,3 +27,4 @@
 - Secretariat scope comes from the authenticated `secretariat_access` RPC and protected membership/hierarchy records; congregation workspaces bypass the full Secretariat provider in both layouts, and restrictive RLS also protects official data and photos.
 - Kids records live in a separate contract-scoped table with a validated guardian-member link, so children do not inflate official membership metrics.
 - Elevated Secretariat RPC implementations live in `platform_private` behind security-invoker public wrappers; each implementation validates the real caller, contract, state transition and any linked record.
+- Member matrícula is unique within each contract; approval allocation is transaction-locked, and the database rejects collisions from other writers rather than merging different people.
