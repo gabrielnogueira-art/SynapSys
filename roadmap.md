@@ -46,6 +46,7 @@
 - [x] Triagem da Sede com aprovação/vinculação, rejeição ou solicitação de correção e auditoria.
 - [x] Área Kids exclusiva da Sede, vinculada aos responsáveis e separada dos totais de membros.
 - [x] Testes transacionais com papel authenticated: envio, isolamento, aprovação única, correção, recusa de Kids à congregação; todos os registros fictícios desfeitos.
+- [x] Matrículas únicas por contrato e contas de consulta impedidas de excluir dados oficiais, com testes no banco.
 - [x] Formulário e triagem conferidos em computador/celular com dados fictícios; entrada pública sem erros; testes de regras e métricas passaram.
 - [ ] Validar envio de foto, homologação e cadastro Kids pela interface com login real: Supabase externo não permite gerar sessão de teste autorizada.
 
