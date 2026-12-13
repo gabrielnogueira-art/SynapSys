@@ -1,4 +1,5 @@
 import { BrowserRouter as Router, Navigate, Routes, Route } from "react-router-dom";
+import CaravanSignup from "./pages/CaravanSignup";
 import { EBDRegistrationForm } from "./components/EBDRegistrationForm";
 import Index from "./pages/Index";
 import Login from "./pages/Login";
@@ -34,6 +35,7 @@ function App() {
         <Route path="/signup" element={<Signup />} />
         <Route path="/admin" element={<Admin />} />
         <Route path="/professor" element={<Professor />} />
+        <Route path="/caravana/:token" element={<CaravanSignup />} />
         <Route path="/coristas" element={<ChoirView />} />
         <Route path="/.lovable/oauth/consent" element={<OAuthConsent />} />
         <Route path="*" element={<NotFound />} />

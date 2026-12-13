@@ -14,6 +14,82 @@ export type Database = {
   }
   public: {
     Tables: {
+      church_caravan_registrations: {
+        Row: {
+          birth_date: string | null
+          caravan_id: string
+          congregation: string | null
+          contract_id: string
+          created_at: string
+          guardian: NonNullable<Json>
+          id: string
+          is_minor: boolean
+          matricula: number
+          member_id: string | null
+          name: string
+          notes: string | null
+          phone: string | null
+          receipt_path: string | null
+          reviewed_by: string | null
+          status: string
+          updated_at: string
+        }
+        ComputedFields: never
+        Insert: {
+          birth_date?: string | null
+          caravan_id: string
+          congregation?: string | null
+          contract_id: string
+          created_at?: string
+          guardian?: NonNullable<Json>
+          id?: string
+          is_minor?: boolean
+          matricula: number
+          member_id?: string | null
+          name: string
+          notes?: string | null
+          phone?: string | null
+          receipt_path?: string | null
+          reviewed_by?: string | null
+          status?: string
+          updated_at?: string
+        }
+        Update: {
+          birth_date?: string | null
+          caravan_id?: string
+          congregation?: string | null
+          contract_id?: string
+          created_at?: string
+          guardian?: NonNullable<Json>
+          id?: string
+          is_minor?: boolean
+          matricula?: number
+          member_id?: string | null
+          name?: string
+          notes?: string | null
+          phone?: string | null
+          receipt_path?: string | null
+          reviewed_by?: string | null
+          status?: string
+          updated_at?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "church_caravan_registrations_caravan_id_fkey"
+            columns: ["caravan_id"]
+            isOneToOne: false
+            referencedRelation: "church_sede_records"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "church_caravan_registrations_contract_id_fkey"
+            columns: ["contract_id"]
+            isOneToOne: false
+            referencedRelation: "platform_contracts"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
       church_secretariat_children: {
         Row: {
           birth_date: string
@@ -277,6 +353,48 @@ export type Database = {
         Relationships: [
           {
             foreignKeyName: "church_secretariat_units_contract_id_fkey"
+            columns: ["contract_id"]
+            isOneToOne: false
+            referencedRelation: "platform_contracts"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      church_sede_records: {
+        Row: {
+          area: string
+          contract_id: string
+          created_at: string
+          created_by: string
+          data: NonNullable<Json>
+          id: string
+          kind: string
+          updated_at: string
+        }
+        ComputedFields: never
+        Insert: {
+          area: string
+          contract_id: string
+          created_at?: string
+          created_by?: string
+          data?: NonNullable<Json>
+          id?: string
+          kind: string
+          updated_at?: string
+        }
+        Update: {
+          area?: string
+          contract_id?: string
+          created_at?: string
+          created_by?: string
+          data?: NonNullable<Json>
+          id?: string
+          kind?: string
+          updated_at?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "church_sede_records_contract_id_fkey"
             columns: ["contract_id"]
             isOneToOne: false
             referencedRelation: "platform_contracts"

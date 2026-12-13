@@ -1,6 +1,12 @@
 import { ReactNode, useMemo, useState } from "react";
 import {
+  Award,
   Building2,
+  Bus,
+  GraduationCap,
+  Landmark,
+  Network,
+  Newspaper,
   CalendarDays,
   Cake,
   FileBadge2,
@@ -52,11 +58,20 @@ import {
 import { SecretariatReportTab } from "./screens/SecretariatReportsScreens";
 import { SecretariatIntakeTab } from "./screens/SecretariatIntakeScreen";
 import { SecretariatKidsTab } from "./screens/SecretariatKidsScreen";
+import { AtasTab, CertificatesTab } from "./screens/SedeDocumentsScreens";
+import { AssetsTab, DepartmentsTab, IbeTab, MagazinesTab, NewspapersTab, StockTab } from "./screens/SedeOperationsScreens";
+import { CaravansTab } from "./screens/SedeCaravansScreen";
 
 export type SecretariatGroupId =
   | "dashboard"
   | "triagem"
   | "kids"
+  | "certificados"
+  | "departamentos"
+  | "caravanas"
+  | "materiais"
+  | "patrimonio"
+  | "ibe"
   | "pessoas"
   | "igrejas"
   | "documentos"
@@ -76,6 +91,12 @@ export const SECRETARIAT_GROUPS: Array<{ id: SecretariatGroupId; label: string; 
   { id: "agenda", label: "Agenda & Externo", icon: CalendarDays },
   { id: "pastoral", label: "Atendimento Pastoral", icon: HeartHandshake },
   { id: "auxiliares", label: "Cadastros Auxiliares", icon: ListChecks },
+  { id: "certificados", label: "Certificados & Atas", icon: Award },
+  { id: "departamentos", label: "Departamentos", icon: Network },
+  { id: "caravanas", label: "Caravanas", icon: Bus },
+  { id: "materiais", label: "Jornais & Revistas", icon: Newspaper },
+  { id: "patrimonio", label: "Patrimônio & Estoque", icon: Landmark },
+  { id: "ibe", label: "IBE", icon: GraduationCap },
   { id: "relatorios", label: "Relatórios [25]", icon: Printer },
   { id: "importacao", label: "Importação Membros Web", icon: Upload },
 ];
@@ -104,6 +125,15 @@ const REPORT_NUMBERS = Object.keys(SECRETARIAT_REPORT_TITLES)
 export const SECRETARIAT_SCREENS: SecretariatScreenDef[] = [
   { id: "sec-triagem", title: "Pré-cadastros das Congregações", menuLabel: "Triagem de Pré-cadastros", group: "triagem", render: () => <SecretariatIntakeTab /> },
   { id: "sec-kids", title: "Área Kids", menuLabel: "Área Kids", group: "kids", render: () => <SecretariatKidsTab /> },
+  { id: "sec-certificados", title: "Certificados", menuLabel: "Certificados", group: "certificados", render: () => <CertificatesTab /> },
+  { id: "sec-atas", title: "Atas", menuLabel: "Atas", group: "certificados", render: () => <AtasTab /> },
+  { id: "sec-departamentos", title: "Departamentos", menuLabel: "Departamentos", group: "departamentos", render: () => <DepartmentsTab /> },
+  { id: "sec-caravanas", title: "Caravanas", menuLabel: "Caravanas", group: "caravanas", render: () => <CaravansTab /> },
+  { id: "sec-jornais", title: "Jornais Betel", menuLabel: "Jornais Betel", group: "materiais", render: () => <NewspapersTab /> },
+  { id: "sec-revistas", title: "Revistas da EBD", menuLabel: "Revistas da EBD", group: "materiais", render: () => <MagazinesTab /> },
+  { id: "sec-patrimonio", title: "Bens e Patrimônio", menuLabel: "Bens e Patrimônio", group: "patrimonio", render: () => <AssetsTab /> },
+  { id: "sec-estoque", title: "Estoque da Secretaria", menuLabel: "Estoque da Secretaria", group: "patrimonio", render: () => <StockTab /> },
+  { id: "sec-ibe", title: "IBE — Instituto Bíblico Ebenézer", menuLabel: "IBE", group: "ibe", render: () => <IbeTab /> },
   {
     id: "sec-dashboard",
     title: "Dashboard Secretaria",
