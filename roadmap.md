@@ -50,5 +50,11 @@
 - [x] Formulário e triagem conferidos em computador/celular com dados fictícios; entrada pública sem erros; testes de regras e métricas passaram.
 - [ ] Validar envio de foto, homologação e cadastro Kids pela interface com login real: Supabase externo não permite gerar sessão de teste autorizada.
 
-## Etapas seguintes aprovadas (fora da etapa 1)
-Certificados e atas editáveis; departamentos com secretaria/tesouraria; caravanas; jornais Betel e revistas EBD; patrimônio; IBE; estoque. Todas exclusivas da Igreja Sede por enquanto.
+## Secretaria — etapa 2: áreas exclusivas da Sede
+- [x] Certificados (modelos com arte, assinatura e texto editáveis; emissão e reimpressão) e atas (modelo, minuta, lavratura travada).
+- [x] Departamentos com integrantes, atas e tesouraria; patrimônio; estoque; jornais Betel; revistas da EBD; IBE com certificado do aluno.
+- [x] Caravanas com link público, inscrição por matrícula, PIX com QR Code, comprovante e autorização de menores; testado de ponta a ponta com dados fictícios (removidos).
+- [x] Proteções testadas no banco: vagas, ata lavrada, acesso negado a quem não é da Sede.
+- [ ] Conferir as telas internas (certificados, atas, departamentos, materiais, patrimônio, IBE, caravanas) com login real da Sede: não há sessão de teste para este backend.
+- [ ] Remover dois comprovantes de teste (imagens de 1 pixel) da área privada de arquivos: exige a chave administrativa do Supabase, que foi recusada.
+- [ ] Integrantes dos departamentos por sexo/faixa etária automáticos: aguarda o campo Sexo real.

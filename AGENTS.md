@@ -28,3 +28,6 @@
 - Kids records live in a separate contract-scoped table with a validated guardian-member link, so children do not inflate official membership metrics.
 - Elevated Secretariat RPC implementations live in `platform_private` behind security-invoker public wrappers; each implementation validates the real caller, contract, state transition and any linked record.
 - Member matrícula is unique within each contract; approval allocation is transaction-locked, and the database rejects collisions from other writers rather than merging different people.
+- Sede-only Secretariat areas (certificates, minutes, assets, IBE, newspapers, magazines, caravans, departments, stock) store one row per record in `church_sede_records` (area/kind/jsonb) and render through the shared `SedeCrud`, so a new area is a field/column config, not a new table or screen stack.
+- Public caravan sign-up goes only through the `caravan-signup` edge function (token + matrícula + birth date match); seats and one-registration-per-matrícula are enforced by database trigger/constraint, never by the client.
+- The app has no QueryClientProvider: screens load with effects/hooks, so do not call `useQuery` without adding the provider first.
