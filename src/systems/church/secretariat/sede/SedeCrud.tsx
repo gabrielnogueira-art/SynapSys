@@ -11,7 +11,7 @@ import { AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent, 
 import { useToast } from "@/hooks/use-toast";
 import { useChurchSecretariat } from "../useChurchSecretariatStore";
 import { useSecretariatAccess } from "../useSecretariatAccess";
-import { findMembers, foldSearchText } from "../memberSearch";
+import { findMemberByMatricula, findMembers, foldSearchText } from "../memberSearch";
 import { SEDE_BUCKET, type SedeData, type SedeRecord, type SedeStore } from "./useSedeRecords";
 
 type Member = ReturnType<typeof useChurchSecretariat>["store"]["members"][number];
@@ -46,7 +46,12 @@ export function MemberPicker({ id, value, onText, onPick }: { id: string; value:
   const [open, setOpen] = useState(false);
   const matches = useMemo(() => (open && value.trim().length >= 2 ? findMembers(store.members, value).slice(0, 8) : []), [open, value, store.members]);
   return <div className="space-y-1">
-    <Input id={id} value={value} placeholder="Nome ou matrícula" autoComplete="off" onChange={(e) => { onText(e.target.value); setOpen(true); }} />
+    <Input id={id} value={value} placeholder="Matrícula (ou nome)" autoComplete="off" onChange={(e) => {
+      // Matrícula é única: matrícula exata já identifica a pessoa, sem confirmar o nome.
+      const exact = findMemberByMatricula(store.members, e.target.value);
+      if (exact) { onPick(exact); setOpen(false); return; }
+      onText(e.target.value); setOpen(true);
+    }} />
     {matches.length > 0 && <ul className="rounded-md border border-border divide-y divide-border max-h-52 overflow-y-auto bg-background">
       {matches.map((m) => <li key={m.id}><button type="button" className="w-full text-left px-3 py-2 text-sm hover:bg-muted" onClick={() => { onPick(m); setOpen(false); }}>#{m.matricula} · {m.name} <span className="text-muted-foreground">— {m.congregation}</span></button></li>)}
     </ul>}
