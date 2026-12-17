@@ -81,7 +81,7 @@ export function CertificateIssuer({ store, canWrite, prefill, origin, onIssued }
     </div>
     {model && <div className="space-y-3"><p className="text-sm font-medium">Como vai sair</p>
       <div className="rounded-md border border-border p-6 text-center font-serif whitespace-pre-wrap min-h-40">{model.data.title && <p className="text-xl tracking-widest mb-4">{model.data.title}</p>}{result}</div>
-      {canWrite && <Button disabled={busy} onClick={() => void issue()}><Printer className="h-4 w-4 mr-2" />Registrar e imprimir</Button>}</div>}
+      {canWrite && <div className="flex flex-wrap gap-2"><Button disabled={busy} onClick={() => void issue()}><Printer className="h-4 w-4 mr-2" />Registrar e imprimir</Button><Button variant="outline" disabled={busy} onClick={() => { setPerson(""); setVars({ data: longDate(todayBrasilia()), igreja: clientName, cidade: model?.data.city ?? "", motivo: model?.data.reason ?? "" }); if (model) setText(model.data.text ?? ""); }}>Nova emissão</Button></div>}</div>}
   </div>;
 }
 
