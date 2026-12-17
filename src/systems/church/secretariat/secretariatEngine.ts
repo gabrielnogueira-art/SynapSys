@@ -1125,7 +1125,7 @@ function credencialCardHtml(
           Congregação: ${escapeHtmlSec(doc.congregation)}<br/>
           ${member?.rg ? `Identidade: ${escapeHtmlSec(member.rg)}${member.rgIssuer ? `/${escapeHtmlSec(member.rgIssuer)}` : ""}<br/>` : ""}
           ${member?.birthplace ? `Naturalidade: ${escapeHtmlSec(member.birthplace)}${member.birthState ? `/${escapeHtmlSec(member.birthState)}` : ""}<br/>` : ""}
-          Batismo: ${escapeHtmlSec(formatIsoDateBr(member?.baptismDate))} • Emissão: ${escapeHtmlSec(issueBr)}<br/>
+          ${member?.baptismDate ? `Batismo: ${escapeHtmlSec(formatIsoDateBr(member.baptismDate))} • ` : ""}Emissão: ${escapeHtmlSec(issueBr)}<br/>
           Validade: ${escapeHtmlSec(doc.validUntil ? formatIsoDateBr(doc.validUntil) : "Indeterminada")}
         </div>
       </div>
@@ -1138,8 +1138,9 @@ function credencialPageHtml(churchName: string, cards: string[], titleName: stri
   return `<!doctype html>
 <html lang="pt-BR"><head><meta charset="utf-8" /><title>Credencial — ${escapeHtmlSec(titleName)}</title>
 <style>
+  @page { size: A4 portrait; margin: 8mm; }
   body { font-family: Arial, sans-serif; background: #f1f5f9; padding: 24px; }
-  .card { width: 85.6mm; min-height: 54mm; background: linear-gradient(135deg,#0f172a,#1e3a5f); color: #fff; border-radius: 10px; padding: 14px; box-sizing: border-box; border: 1px solid #334155; display: inline-block; margin: 8px; vertical-align: top; break-inside: avoid; }
+  .card { width: 85.6mm; min-height: 54mm; background: linear-gradient(135deg,#0f172a,#1e3a5f); color: #fff; border-radius: 10px; padding: 14px; box-sizing: border-box; border: 1px solid #334155; display: inline-block; margin: 8px; vertical-align: top; break-inside: avoid; -webkit-print-color-adjust: exact; print-color-adjust: exact; }
   .hdr { font-size: 11px; font-weight: 700; letter-spacing: .5px; border-bottom: 1px solid rgba(255,255,255,.25); padding-bottom: 6px; margin-bottom: 8px; }
   .name { font-size: 14px; font-weight: 700; margin-bottom: 4px; }
   .meta { font-size: 10px; line-height: 1.5; color: #e2e8f0; }
@@ -1149,7 +1150,13 @@ function credencialPageHtml(churchName: string, cards: string[], titleName: stri
   @media print { body { background: #fff; padding: 0; } }
 </style></head><body>
   ${cards.join("\n")}
-  <script>window.print()</script>
+  <script>
+    // Imprime só depois que as fotos carregarem (senão o PDF sai sem foto).
+    Promise.all(Array.from(document.images).map(function (img) {
+      return img.complete ? Promise.resolve() : new Promise(function (res) { img.onload = img.onerror = res; });
+    })).then(function () { setTimeout(function () { window.__printed = true; window.print(); }, 150); });
+    setTimeout(function () { if (!window.__printed) { window.__printed = true; window.print(); } }, 4000);
+  </script>
 </body></html>`;
 }
 
