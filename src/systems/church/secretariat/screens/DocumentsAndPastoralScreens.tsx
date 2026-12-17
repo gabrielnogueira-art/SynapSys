@@ -25,8 +25,21 @@ import { useChurchSecretariat } from "../useChurchSecretariatStore";
 import {
   buildPrintableCredencialsHtml,
   buildPrintableSecretariatDocumentHtml,
+  credencialAuthCode,
   formatIsoDateBr,
 } from "../secretariatEngine";
+import QRCode from "qrcode";
+
+async function credencialQrUrl(doc: IssuedDocumentRecord, churchName: string): Promise<string | null> {
+  try {
+    return await QRCode.toDataURL(
+      `CREDENCIAL ${credencialAuthCode(doc)} MATRICULA ${doc.matricula ?? "-"} ${churchName}`,
+      { margin: 0, width: 240 }
+    );
+  } catch {
+    return null;
+  }
+}
 import { FullSecretariatMember, IssuedDocumentRecord, PastoralCareAppointment, PrayerRequestItem } from "../secretariatTypes";
 import { EditableAuxSelect } from "./AuxCadastrosScreens";
 import { findMemberByMatricula, findMembers } from "../memberSearch";
@@ -343,7 +356,12 @@ export function DocumentIssuanceTab({ kind }: { kind: SecretariatDocumentKind })
       : Boolean(member);
 
   const handleIssueBatch = async () => {
-    const items: { doc: IssuedDocumentRecord; member?: FullSecretariatMember; photoUrl?: string | null }[] = [];
+    const items: {
+      doc: IssuedDocumentRecord;
+      member?: FullSecretariatMember;
+      photoUrl?: string | null;
+      qrUrl?: string | null;
+    }[] = [];
     for (const id of batchMemberIds) {
       const m = store.members.find((x) => x.id === id);
       if (!m) continue;
@@ -361,7 +379,8 @@ export function DocumentIssuanceTab({ kind }: { kind: SecretariatDocumentKind })
       });
       if (!created) continue;
       const photoUrl = m.photoPath ? await resolveMemberPhotoUrl(m.photoPath).catch(() => null) : null;
-      items.push({ doc: created, member: m, photoUrl });
+      const qrUrl = await credencialQrUrl(created, clientName);
+      items.push({ doc: created, member: m, photoUrl, qrUrl });
     }
     if (items.length === 0) return;
     openHtml(buildPrintableCredencialsHtml(clientName, items));
@@ -403,11 +422,11 @@ export function DocumentIssuanceTab({ kind }: { kind: SecretariatDocumentKind })
 
   const reprint = async (doc: IssuedDocumentRecord) => {
     const m = store.members.find((x) => x.id === doc.memberId);
+    const isCred = doc.kind === "credencial" || doc.kind === "credencial_digital";
     const photoUrl =
-      (doc.kind === "credencial" || doc.kind === "credencial_digital") && m?.photoPath
-        ? await resolveMemberPhotoUrl(m.photoPath).catch(() => null)
-        : null;
-    openHtml(buildPrintableSecretariatDocumentHtml({ churchName: clientName, doc, member: m, photoUrl }));
+      isCred && m?.photoPath ? await resolveMemberPhotoUrl(m.photoPath).catch(() => null) : null;
+    const qrUrl = isCred ? await credencialQrUrl(doc, clientName) : null;
+    openHtml(buildPrintableSecretariatDocumentHtml({ churchName: clientName, doc, member: m, photoUrl, qrUrl }));
   };
 
   return (

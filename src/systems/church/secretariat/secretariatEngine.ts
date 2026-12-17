@@ -10,6 +10,7 @@ import type {
   SecretariatReportNumber,
 } from "./secretariatTypes";
 import { SECRETARIAT_REPORT_TITLES } from "./secretariatTypes";
+import { CREDENCIAL_BACK_BG, CREDENCIAL_FRONT_BG } from "./credencialModelAssets";
 
 export interface SecretariatReportFilters {
   congregation?: string;
@@ -1106,47 +1107,95 @@ export function computeSecretariatReport(
   }
 }
 
-function credencialCardHtml(
-  churchName: string,
-  doc: IssuedDocumentRecord,
-  member?: FullSecretariatMember,
-  photoUrl?: string | null
-): string {
-  const issueBr = formatIsoDateBr(doc.issuedAt);
-  const authCode = `SYN-${doc.id.slice(-8).toUpperCase()}`;
-  return `<div class="card">
-    <div class="hdr">${escapeHtmlSec(churchName)}<br/><span style="font-weight:400;font-size:9px">CREDENCIAL DE ${escapeHtmlSec((member?.role || "MEMBRO").toUpperCase())}</span></div>
-    <div class="row">
-      ${photoUrl ? `<img class="photo" src="${escapeHtmlSec(photoUrl)}" alt="Foto" />` : ""}
-      <div>
-        <div class="name">${escapeHtmlSec(doc.memberName)}</div>
-        <div class="meta">
-          Matrícula: <strong>#${escapeHtmlSec(doc.matricula ?? "-")}</strong><br/>
-          Congregação: ${escapeHtmlSec(doc.congregation)}<br/>
-          ${member?.rg ? `Identidade: ${escapeHtmlSec(member.rg)}${member.rgIssuer ? `/${escapeHtmlSec(member.rgIssuer)}` : ""}<br/>` : ""}
-          ${member?.birthplace ? `Naturalidade: ${escapeHtmlSec(member.birthplace)}${member.birthState ? `/${escapeHtmlSec(member.birthState)}` : ""}<br/>` : ""}
-          ${member?.baptismDate ? `Batismo: ${escapeHtmlSec(formatIsoDateBr(member.baptismDate))} • ` : ""}Emissão: ${escapeHtmlSec(issueBr)}<br/>
-          Validade: ${escapeHtmlSec(doc.validUntil ? formatIsoDateBr(doc.validUntil) : "Indeterminada")}
-        </div>
-      </div>
-    </div>
-    <div class="badge">AUTENTICAÇÃO: ${escapeHtmlSec(authCode)}</div>
-  </div>`;
+export function credencialAuthCode(doc: IssuedDocumentRecord): string {
+  return `SYN-${doc.id.slice(-8).toUpperCase()}`;
 }
 
-function credencialPageHtml(churchName: string, cards: string[], titleName: string): string {
+const ROLE_FULL: Record<string, string> = {
+  MB: "MEMBRO",
+  DC: "DIÁCONO",
+  DCA: "DIACONISA",
+  PB: "PRESBÍTERO",
+  CG: "CONGREGADO",
+  EV: "EVANGELISTA",
+  PR: "PASTOR",
+  AUX: "AUXILIAR",
+};
+
+function formatCpf(value?: string): string {
+  const d = (value ?? "").replace(/\D/g, "");
+  if (d.length !== 11) return value ?? "";
+  return `${d.slice(0, 3)}.${d.slice(3, 6)}.${d.slice(6, 9)}-${d.slice(9)}`;
+}
+
+function fieldFont(value: string, capMm = 2.7): string {
+  const n = value.length;
+  const base = n <= 26 ? 2.7 : n <= 38 ? 2.3 : n <= 52 ? 1.95 : 1.7;
+  return `${Math.min(base, capMm)}mm`;
+}
+
+/**
+ * Credencial no modelo oficial da igreja (arte frente/verso do Membros Web):
+ * os dados são sobrepostos nos campos da arte, nas mesmas posições do modelo.
+ */
+function credencialCardHtml(
+  doc: IssuedDocumentRecord,
+  member?: FullSecretariatMember,
+  photoUrl?: string | null,
+  qrUrl?: string | null
+): string {
+  const roleRaw = (member?.role || "MEMBRO").trim().toUpperCase();
+  const atividade = ROLE_FULL[roleRaw] ?? roleRaw;
+  const baptismOccurrence = (member?.occurrences ?? []).find((o) =>
+    o.occurrenceName.toLowerCase().includes("batismo")
+  );
+  const naturalidade = [member?.birthplace, member?.birthState]
+    .filter(Boolean)
+    .join("-")
+    .toUpperCase();
+  const identidade = member?.rg
+    ? `${member.rg}${member.rgIssuer ? ` - ${member.rgIssuer}` : ""}`
+    : "";
+  const f = (value: string, style: string, capMm?: number) =>
+    `<div class="fld" style="${style};font-size:${fieldFont(value, capMm)}">${escapeHtmlSec(value)}</div>`;
+
+  const front = `<div class="card">
+    <img class="bg" src="${CREDENCIAL_FRONT_BG}" alt="" />
+    ${f(doc.memberName.toUpperCase(), "left:21.5%;top:33%;width:77.6%;height:9.7%")}
+    ${f(formatCpf(member?.cpf), "left:21.5%;top:50%;width:33.2%;height:9.7%")}
+    ${f(String(doc.matricula ?? ""), "left:57%;top:50%;width:27.6%;height:9.7%")}
+    ${f(atividade, "left:21.5%;top:66.5%;width:49%;height:9.7%")}
+    ${f(doc.congregation.toUpperCase(), "left:21.5%;top:84%;width:49%;height:9.7%")}
+    ${qrUrl ? `<img class="qr" src="${escapeHtmlSec(qrUrl)}" alt="QR" />` : ""}
+    ${photoUrl ? `<img class="photo" src="${escapeHtmlSec(photoUrl)}" alt="Foto" />` : ""}
+  </div>`;
+
+  const back = `<div class="card">
+    <img class="bg" src="${CREDENCIAL_BACK_BG}" alt="" />
+    ${f(member?.baptismDate ? formatIsoDateBr(member.baptismDate) : "", "left:3.7%;top:17%;width:21%;height:9.7%")}
+    ${f((baptismOccurrence?.locality ?? "").toUpperCase(), "left:27.1%;top:17%;width:69.2%;height:9.7%")}
+    ${f(naturalidade, "left:3.7%;top:34.5%;width:38.8%;height:9.7%", 2.0)}
+    ${f(member?.birthDate ? formatIsoDateBr(member.birthDate) : "", "left:44.9%;top:34.5%;width:51.4%;height:9.7%")}
+    ${f(member?.gender ?? "", "left:3.7%;top:52%;width:12.6%;height:9.7%")}
+    ${f(member?.maritalStatus ?? "", "left:18.7%;top:52%;width:20.1%;height:9.7%")}
+    ${f(identidade, "left:41.1%;top:52%;width:55.1%;height:9.7%", 2.2)}
+  </div>`;
+
+  return `<div class="pair">${front}${back}</div>`;
+}
+
+function credencialPageHtml(cards: string[], titleName: string): string {
   return `<!doctype html>
 <html lang="pt-BR"><head><meta charset="utf-8" /><title>Credencial — ${escapeHtmlSec(titleName)}</title>
 <style>
   @page { size: A4 portrait; margin: 8mm; }
-  body { font-family: Arial, sans-serif; background: #f1f5f9; padding: 24px; }
-  .card { width: 85.6mm; min-height: 54mm; background: linear-gradient(135deg,#0f172a,#1e3a5f); color: #fff; border-radius: 10px; padding: 14px; box-sizing: border-box; border: 1px solid #334155; display: inline-block; margin: 8px; vertical-align: top; break-inside: avoid; -webkit-print-color-adjust: exact; print-color-adjust: exact; }
-  .hdr { font-size: 11px; font-weight: 700; letter-spacing: .5px; border-bottom: 1px solid rgba(255,255,255,.25); padding-bottom: 6px; margin-bottom: 8px; }
-  .name { font-size: 14px; font-weight: 700; margin-bottom: 4px; }
-  .meta { font-size: 10px; line-height: 1.5; color: #e2e8f0; }
-  .badge { display: inline-block; background: #2563eb; padding: 2px 8px; border-radius: 999px; font-size: 9px; font-weight: 700; margin-top: 6px; }
-  .row { display: flex; gap: 10px; }
-  .photo { width: 18mm; height: 24mm; object-fit: cover; border-radius: 4px; border: 1px solid rgba(255,255,255,.4); }
+  body { font-family: Arial, sans-serif; background: #f1f5f9; padding: 16px; margin: 0; }
+  .pair { display: flex; gap: 4mm; margin-bottom: 4mm; break-inside: avoid; }
+  .card { position: relative; width: 98mm; height: 47.5mm; flex: none; -webkit-print-color-adjust: exact; print-color-adjust: exact; }
+  .bg { position: absolute; inset: 0; width: 100%; height: 100%; }
+  .fld { position: absolute; display: flex; align-items: center; justify-content: center; text-align: center; font-weight: 700; color: #111827; line-height: 1.05; overflow: hidden; }
+  .photo { position: absolute; left: 86.9%; top: 61.2%; width: 12.6%; height: 33%; object-fit: cover; }
+  .qr { position: absolute; left: 4.7%; top: 65%; width: 12.1%; height: 25.2%; }
   @media print { body { background: #fff; padding: 0; } }
 </style></head><body>
   ${cards.join("\n")}
@@ -1160,14 +1209,19 @@ function credencialPageHtml(churchName: string, cards: string[], titleName: stri
 </body></html>`;
 }
 
-/** Emissão em lote: várias credenciais numa única impressão. */
+/** Emissão em lote: várias credenciais (frente+verso) numa única impressão. */
 export function buildPrintableCredencialsHtml(
   churchName: string,
-  items: { doc: IssuedDocumentRecord; member?: FullSecretariatMember; photoUrl?: string | null }[]
+  items: {
+    doc: IssuedDocumentRecord;
+    member?: FullSecretariatMember;
+    photoUrl?: string | null;
+    qrUrl?: string | null;
+  }[]
 ): string {
+  void churchName;
   return credencialPageHtml(
-    churchName,
-    items.map((i) => credencialCardHtml(churchName, i.doc, i.member, i.photoUrl)),
+    items.map((i) => credencialCardHtml(i.doc, i.member, i.photoUrl, i.qrUrl)),
     items.length === 1 ? items[0].doc.memberName : `${items.length} credenciais`
   );
 }
@@ -1183,13 +1237,14 @@ export function buildPrintableSecretariatDocumentHtml(params: {
   destinationChurch?: string;
   validDays?: number;
   photoUrl?: string | null;
+  qrUrl?: string | null;
 }): string {
   const { churchName, doc, member } = params;
   const issueBr = formatIsoDateBr(doc.issuedAt);
   const authCode = `SYN-${doc.id.slice(-8).toUpperCase()}`;
 
   if (doc.kind === "credencial" || doc.kind === "credencial_digital") {
-    return credencialPageHtml(churchName, [credencialCardHtml(churchName, doc, member, params.photoUrl)], doc.memberName);
+    return credencialPageHtml([credencialCardHtml(doc, member, params.photoUrl, params.qrUrl)], doc.memberName);
   }
 
   const isLetter =
