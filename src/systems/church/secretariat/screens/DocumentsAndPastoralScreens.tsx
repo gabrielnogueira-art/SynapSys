@@ -22,7 +22,11 @@ import {
   TableRow,
 } from "@/components/ui/table";
 import { useChurchSecretariat } from "../useChurchSecretariatStore";
-import { buildPrintableSecretariatDocumentHtml, formatIsoDateBr } from "../secretariatEngine";
+import {
+  buildPrintableCredencialsHtml,
+  buildPrintableSecretariatDocumentHtml,
+  formatIsoDateBr,
+} from "../secretariatEngine";
 import { FullSecretariatMember, IssuedDocumentRecord, PastoralCareAppointment, PrayerRequestItem } from "../secretariatTypes";
 import { EditableAuxSelect } from "./AuxCadastrosScreens";
 import { findMemberByMatricula, findMembers } from "../memberSearch";
@@ -46,22 +50,21 @@ function openHtml(html: string) {
 function MemberPicker({
   value,
   onChange,
-  label = "Pessoa *",
 }: {
   value: string;
   onChange: (id: string) => void;
-  label?: string;
 }) {
   const { store } = useChurchSecretariat();
   const [q, setQ] = useState("");
   const selected = store.members.find((m) => m.id === value);
   const options = useMemo(
-    () => (q.trim() ? findMembers(store.members, q).slice(0, 30) : []),
-    [store.members, q]
+    () => (q.trim() && !selected ? findMembers(store.members, q).slice(0, 8) : []),
+    [store.members, q, selected]
   );
 
-  // Matrícula é única: digitou a matrícula exata, a pessoa já está
-  // identificada — nada de confirmar o nome numa segunda etapa.
+  // Matrícula é única: digitou a matrícula, a pessoa aparece e já está
+  // selecionada. Sem etapa de "selecione a pessoa" e sem "trocar pessoa":
+  // para outra pessoa, basta editar a matrícula digitada.
   const handleQuery = (next: string) => {
     setQ(next);
     const exact = findMemberByMatricula(store.members, next);
@@ -71,33 +74,41 @@ function MemberPicker({
 
   return (
     <div className="space-y-2">
-      <div className="grid grid-cols-1 md:grid-cols-2 gap-2">
-        <div className="space-y-1">
-          <Label className="text-xs">Matrícula (ou nome / CPF para localizar)</Label>
-          <Input
-            value={q}
-            onChange={(e) => handleQuery(e.target.value)}
-            placeholder="Digite a matrícula..."
-          />
-        </div>
-        {!selected && (
-          <div className="space-y-1">
-            <Label className="text-xs">{label}</Label>
-            <Select value={value} onValueChange={onChange}>
-              <SelectTrigger>
-                <SelectValue placeholder="Selecione..." />
-              </SelectTrigger>
-              <SelectContent>
-                {options.map((m) => (
-                  <SelectItem key={m.id} value={m.id}>
-                    #{m.matricula ?? "-"} {m.name} ({m.congregation})
-                  </SelectItem>
-                ))}
-              </SelectContent>
-            </Select>
-          </div>
-        )}
+      <div className="space-y-1">
+        <Label className="text-xs">Matrícula (ou nome / CPF para localizar)</Label>
+        <Input
+          value={q}
+          onChange={(e) => handleQuery(e.target.value)}
+          placeholder="Digite a matrícula..."
+        />
       </div>
+      {!selected && options.length > 0 && (
+        <div className="border border-border rounded-md divide-y">
+          {options.map((m) => (
+            <button
+              key={m.id}
+              type="button"
+              className="flex w-full items-center gap-3 p-2 text-left hover:bg-muted/60"
+              onClick={() => {
+                setQ(m.matricula ? String(m.matricula) : m.name);
+                onChange(m.id);
+              }}
+            >
+              <MemberPhoto path={m.photoPath} name={m.name} className="h-10 w-8" />
+              <span className="text-xs min-w-0">
+                <span className="block text-sm font-medium truncate">
+                  {m.matricula ? `#${m.matricula} · ` : ""}
+                  {m.name}
+                </span>
+                <span className="text-muted-foreground">
+                  {m.congregation}
+                  {m.role ? ` • ${m.role}` : ""} • {m.status}
+                </span>
+              </span>
+            </button>
+          ))}
+        </div>
+      )}
       {selected && (
         <div className="flex items-center gap-3 border border-border rounded-md p-2">
           <MemberPhoto path={selected.photoPath} name={selected.name} className="h-14 w-11" />
@@ -111,18 +122,139 @@ function MemberPicker({
               {selected.role ? ` • ${selected.role}` : ""} • {selected.status}
             </div>
           </div>
-          <Button
-            type="button"
-            size="sm"
-            variant="ghost"
-            className="ml-auto"
-            onClick={() => {
-              setQ("");
-              onChange("");
-            }}
-          >
-            Trocar pessoa
-          </Button>
+        </div>
+      )}
+    </div>
+  );
+}
+
+/**
+ * Emissão em lote (credenciais): matrículas separadas por vírgula montam a
+ * fila de emissão — digitou, a pessoa entra na fila; vírgula, próxima pessoa.
+ */
+function BatchMemberPicker({
+  values,
+  onChange,
+}: {
+  values: string[];
+  onChange: (ids: string[]) => void;
+}) {
+  const { store } = useChurchSecretariat();
+  const [q, setQ] = useState("");
+
+  const tokens = useMemo(
+    () => q.split(/[,\s;]+/).map((t) => t.trim()).filter(Boolean),
+    [q]
+  );
+  const resolved = useMemo(() => {
+    const found: FullSecretariatMember[] = [];
+    const missing: string[] = [];
+    for (const t of tokens) {
+      const m = findMemberByMatricula(store.members, t);
+      if (m) {
+        if (!found.some((x) => x.id === m.id)) found.push(m);
+      } else if (/^\d+$/.test(t)) {
+        missing.push(t);
+      }
+    }
+    return { found, missing };
+  }, [tokens, store.members]);
+
+  const lastToken = tokens[tokens.length - 1] ?? "";
+  const suggestions = useMemo(
+    () =>
+      lastToken && !/^\d+$/.test(lastToken) && !findMemberByMatricula(store.members, lastToken)
+        ? findMembers(store.members, lastToken).slice(0, 6)
+        : [],
+    [lastToken, store.members]
+  );
+
+  const sync = (next: string) => {
+    setQ(next);
+    const ids: string[] = [];
+    for (const t of next.split(/[,\s;]+/).map((x) => x.trim()).filter(Boolean)) {
+      const m = findMemberByMatricula(store.members, t);
+      if (m && !ids.includes(m.id)) ids.push(m.id);
+    }
+    onChange(ids);
+  };
+
+  const removeMember = (m: FullSecretariatMember) => {
+    const rest = tokens.filter((t) => findMemberByMatricula(store.members, t)?.id !== m.id);
+    sync(rest.join(", ") + (rest.length ? ", " : ""));
+  };
+
+  const addBySuggestion = (m: FullSecretariatMember) => {
+    const base = tokens.slice(0, -1);
+    sync([...base, String(m.matricula ?? "")].filter(Boolean).join(", ") + ", ");
+  };
+
+  return (
+    <div className="space-y-2">
+      <div className="space-y-1">
+        <Label className="text-xs">Matrículas (separe por vírgula para emitir várias credenciais)</Label>
+        <Input
+          value={q}
+          onChange={(e) => sync(e.target.value)}
+          placeholder="Ex.: 11242, 11243, 11244"
+        />
+      </div>
+      {suggestions.length > 0 && (
+        <div className="border border-border rounded-md divide-y">
+          {suggestions.map((m) => (
+            <button
+              key={m.id}
+              type="button"
+              className="flex w-full items-center gap-3 p-2 text-left hover:bg-muted/60"
+              onClick={() => addBySuggestion(m)}
+            >
+              <MemberPhoto path={m.photoPath} name={m.name} className="h-10 w-8" />
+              <span className="text-xs min-w-0">
+                <span className="block text-sm font-medium truncate">
+                  {m.matricula ? `#${m.matricula} · ` : ""}
+                  {m.name}
+                </span>
+                <span className="text-muted-foreground">{m.congregation}</span>
+              </span>
+            </button>
+          ))}
+        </div>
+      )}
+      {resolved.missing.length > 0 && (
+        <div className="text-xs text-destructive">
+          Matrícula não localizada: {resolved.missing.join(", ")}
+        </div>
+      )}
+      {resolved.found.length > 0 && (
+        <div className="space-y-1">
+          <div className="text-xs font-medium">
+            Fila de emissão ({resolved.found.length}{" "}
+            {resolved.found.length === 1 ? "credencial" : "credenciais"})
+          </div>
+          {resolved.found.map((m) => (
+            <div key={m.id} className="flex items-center gap-3 border border-border rounded-md p-2">
+              <MemberPhoto path={m.photoPath} name={m.name} className="h-12 w-9" />
+              <div className="text-xs min-w-0">
+                <div className="text-sm font-medium truncate">
+                  {m.matricula ? `#${m.matricula} · ` : ""}
+                  {m.name}
+                </div>
+                <div className="text-muted-foreground">
+                  {m.congregation}
+                  {m.role ? ` • ${m.role}` : ""} • {m.status}
+                </div>
+              </div>
+              <Button
+                type="button"
+                size="sm"
+                variant="ghost"
+                className="ml-auto text-destructive"
+                onClick={() => removeMember(m)}
+              >
+                Remover
+              </Button>
+            </div>
+          ))}
         </div>
       )}
     </div>
@@ -146,6 +278,8 @@ export function DocumentIssuanceTab({ kind }: { kind: SecretariatDocumentKind })
   const { store, clientName, congregationOptions, canWrite, recordIssuedDocument, operatorInfo } =
     useChurchSecretariat();
   const [memberId, setMemberId] = useState("");
+  const [batchMemberIds, setBatchMemberIds] = useState<string[]>([]);
+  const isCredencial = kind === "credencial" || kind === "credencial_digital";
   const [letterKind, setLetterKind] = useState<"carta_mudanca" | "carta_recomendacao" | "carta_transferencia">(
     "carta_recomendacao"
   );
@@ -154,7 +288,11 @@ export function DocumentIssuanceTab({ kind }: { kind: SecretariatDocumentKind })
   const [includeFamily, setIncludeFamily] = useState(false);
   const [selectedFamily, setSelectedFamily] = useState<string[]>([]);
   const [pastorName, setPastorName] = useState("");
-  const [secretaryName, setSecretaryName] = useState(operatorInfo.name);
+  // Assinatura é nome de pessoa: se o operador só tem e-mail cadastrado,
+  // o campo nasce vazio para preencher o nome — nunca o e-mail.
+  const [secretaryName, setSecretaryName] = useState(
+    operatorInfo.name.includes("@") ? "" : operatorInfo.name
+  );
   const [validUntil, setValidUntil] = useState(() => {
     const d = new Date();
     d.setFullYear(d.getFullYear() + 2);
@@ -175,6 +313,7 @@ export function DocumentIssuanceTab({ kind }: { kind: SecretariatDocumentKind })
   /** Começar do zero: limpa a emissão atual sem recarregar a página. */
   const resetForm = () => {
     setMemberId("");
+    setBatchMemberIds([]);
     setDestinationChurch("");
     setValidDays("30");
     setIncludeFamily(false);
@@ -195,14 +334,41 @@ export function DocumentIssuanceTab({ kind }: { kind: SecretariatDocumentKind })
     kind === "cartas" ? d.kind.startsWith("carta_") : d.kind === docKindValue
   );
 
-  const canIssue =
-    kind === "apresentacao_crianca"
+  const canIssue = isCredencial
+    ? batchMemberIds.length > 0
+    : kind === "apresentacao_crianca"
       ? childMode === "sem"
         ? Boolean(childName.trim())
         : Boolean(member)
       : Boolean(member);
 
+  const handleIssueBatch = async () => {
+    const items: { doc: IssuedDocumentRecord; member?: FullSecretariatMember; photoUrl?: string | null }[] = [];
+    for (const id of batchMemberIds) {
+      const m = store.members.find((x) => x.id === id);
+      if (!m) continue;
+      const created = await recordIssuedDocument({
+        kind: docKindValue,
+        memberId: m.id,
+        matricula: m.matricula,
+        memberName: m.name,
+        congregation: m.congregation || "",
+        pastorName: pastorName || undefined,
+        secretaryName: secretaryName || undefined,
+        validUntil,
+        notes: notes || undefined,
+        status: "emitido",
+      });
+      if (!created) continue;
+      const photoUrl = m.photoPath ? await resolveMemberPhotoUrl(m.photoPath).catch(() => null) : null;
+      items.push({ doc: created, member: m, photoUrl });
+    }
+    if (items.length === 0) return;
+    openHtml(buildPrintableCredencialsHtml(clientName, items));
+  };
+
   const handleIssue = async () => {
+    if (isCredencial) return handleIssueBatch();
     const isChildNoRecord = kind === "apresentacao_crianca" && childMode === "sem";
     const created = await recordIssuedDocument({
       kind: docKindValue,
@@ -212,16 +378,13 @@ export function DocumentIssuanceTab({ kind }: { kind: SecretariatDocumentKind })
       congregation: isChildNoRecord ? childCongregation : member?.congregation || "",
       pastorName: pastorName || undefined,
       secretaryName: secretaryName || undefined,
-      validUntil: kind === "credencial" || kind === "credencial_digital" ? validUntil : undefined,
+      validUntil: undefined,
       includedFamilyNames: kind === "cartas" && includeFamily ? selectedFamily : undefined,
       notes: [notes, destinationChurch ? `Destino: ${destinationChurch}` : ""].filter(Boolean).join(" | ") || undefined,
       status: kind === "solicitacao_credencial" ? "pendente" : "emitido",
     });
     if (!created || kind === "solicitacao_credencial") return;
-    const photoUrl =
-      (kind === "credencial" || kind === "credencial_digital") && member?.photoPath
-        ? await resolveMemberPhotoUrl(member.photoPath).catch(() => null)
-        : null;
+    const photoUrl = null;
     openHtml(
       buildPrintableSecretariatDocumentHtml({
         churchName: clientName,
@@ -265,8 +428,12 @@ export function DocumentIssuanceTab({ kind }: { kind: SecretariatDocumentKind })
           </div>
         )}
 
-        {!(kind === "apresentacao_crianca" && childMode === "sem") && (
-          <MemberPicker key={formKey} value={memberId} onChange={setMemberId} />
+        {isCredencial ? (
+          <BatchMemberPicker key={formKey} values={batchMemberIds} onChange={setBatchMemberIds} />
+        ) : (
+          !(kind === "apresentacao_crianca" && childMode === "sem") && (
+            <MemberPicker key={formKey} value={memberId} onChange={setMemberId} />
+          )
         )}
 
         {kind === "apresentacao_crianca" && childMode === "sem" && (
@@ -374,7 +541,11 @@ export function DocumentIssuanceTab({ kind }: { kind: SecretariatDocumentKind })
           </div>
           <div className="md:col-span-4 space-y-1">
             <Label className="text-xs">Secretário(a)</Label>
-            <Input value={secretaryName} onChange={(e) => setSecretaryName(e.target.value)} />
+            <Input
+              value={secretaryName}
+              onChange={(e) => setSecretaryName(e.target.value)}
+              placeholder="Nome do secretário(a)"
+            />
           </div>
           <div className="md:col-span-4 space-y-1">
             <Label className="text-xs">Observações</Label>
@@ -385,7 +556,11 @@ export function DocumentIssuanceTab({ kind }: { kind: SecretariatDocumentKind })
         <div className="flex flex-wrap gap-2">
           <Button size="sm" disabled={!canWrite || !canIssue} onClick={() => void handleIssue()}>
             <Printer className="h-4 w-4 mr-1" />
-            {kind === "solicitacao_credencial" ? "Registrar Solicitação" : "Emitir e Imprimir"}
+            {kind === "solicitacao_credencial"
+              ? "Registrar Solicitação"
+              : isCredencial && batchMemberIds.length > 1
+                ? `Emitir e Imprimir (${batchMemberIds.length})`
+                : "Emitir e Imprimir"}
           </Button>
           <Button size="sm" variant="outline" onClick={resetForm}>
             <RotateCcw className="h-4 w-4 mr-1" /> Nova emissão
