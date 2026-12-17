@@ -45,6 +45,7 @@ import {
   normalizeBillingConfig,
   normalizeClauseTemplates,
   normalizePricingTiers,
+  repriceContractsForTiers,
   roundCurrency,
   todayIsoDate,
 } from "./saasDefaults";
@@ -749,6 +750,12 @@ export function usePlatformStore() {
     setPlatformOriginConfig(normalized);
   };
 
+  /**
+   * Salvar a tabela reenquadra os contratos vigentes: cada contrato passa
+   * a valer o que a nova tabela manda para o seu critério (segmento +
+   * unidades), com registro no histórico do contrato. Faturas já emitidas
+   * mantêm o valor; as próximas cobranças usam o valor reenquadrado.
+   */
   const savePricingTiers = async (tiers: PricingTier[]) => {
     await requireMaster();
     const normalized = normalizePricingTiers(tiers);
@@ -762,8 +769,32 @@ export function usePlatformStore() {
         { onConflict: "key" }
       )
     );
+    const repriced = repriceContractsForTiers(snapshot.contracts, normalized);
+    for (const change of repriced) {
+      const current = getContractById(change.contractId);
+      if (!current) continue;
+      const nextContract: PlatformContract = {
+        ...current,
+        monthlyValue: change.nextMonthly,
+        planName: `${change.tierName} (${change.units} ${current.segment === "igreja" ? "igreja(s)" : "unidade(s)"})`,
+        activityLog: appendActivity(
+          current.activityLog,
+          makeActivity(
+            "plano",
+            `Mensalidade reenquadrada pela tabela: ${change.tierName} — R$ ${change.previousMonthly.toFixed(2)} → R$ ${change.nextMonthly.toFixed(2)} (${change.units} × R$ ${change.unitPrice.toFixed(2)})`
+          )
+        ),
+      };
+      check(
+        await supabase
+          .from("platform_contracts")
+          .update({ data: contractData(nextContract) })
+          .eq("id", change.contractId)
+      );
+    }
     emit({ ...snapshot, pricingTiers: normalized });
     await done();
+    return repriced;
   };
 
   const saveClauseTemplates = async (clauses: ContractClauseTemplate[]) => {
