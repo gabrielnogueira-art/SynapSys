@@ -1,6 +1,12 @@
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
-import { findMembers, memberMatchesQuery, parseMatriculaQuery, sortMembers } from "./memberSearch";
+import {
+  findMemberByMatricula,
+  findMembers,
+  memberMatchesQuery,
+  parseMatriculaQuery,
+  sortMembers,
+} from "./memberSearch";
 
 const people = [
   { id: "1", matricula: 1032, name: "RONILDA DOS SANTOS CARVALHO", role: "DCA", congregation: "GALILEIA", status: "Ativo", cpf: "123.456.789-00", phone: "(22) 99993-1301" },
@@ -15,6 +21,14 @@ describe("busca de pessoas", () => {
     assert.equal(parseMatriculaQuery("maria"), null);
     assert.deepEqual(findMembers(people, "1032").map((p) => p.id), ["1"]);
     assert.deepEqual(findMembers(people, "#997").map((p) => p.id), ["3"]);
+  });
+
+  it("matrícula exata já identifica a pessoa, sem confirmar nome", () => {
+    assert.equal(findMemberByMatricula(people, "1032")?.id, "1");
+    assert.equal(findMemberByMatricula(people, "#997")?.id, "3");
+    assert.equal(findMemberByMatricula(people, "103"), null);
+    assert.equal(findMemberByMatricula(people, "marcia"), null);
+    assert.equal(findMemberByMatricula(people, "99999"), null);
   });
 
   it("acha por nome sem acento, por CPF e por telefone", () => {
