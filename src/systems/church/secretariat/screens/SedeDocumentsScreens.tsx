@@ -67,7 +67,7 @@ export function CertificateIssuer({ store, canWrite, prefill, origin, onIssued }
     if (!(await printCertificate(model.data, result))) toast({ title: "Permita pop-ups para imprimir", description: "O certificado ficou registrado em Emitidos.", variant: "destructive" });
     onIssued?.();
   }
-  if (models.length === 0) return <p className="text-muted-foreground">Cadastre primeiro um modelo de certificado na aba Modelos da área de Certificados.</p>;
+  if (models.length === 0) return <div className="space-y-3"><p className="text-muted-foreground">Nenhum modelo de certificado cadastrado neste contrato.</p>{canWrite && <Button onClick={async () => { const error = await store.save("modelo", { ...MODEL_DEFAULTS(), name: "Modelo padrão", reason: "por sua participação", city: "" }); if (error) toast({ title: "Modelo não criado", description: error, variant: "destructive" }); else toast({ title: "Modelo padrão criado. Ajuste texto, arte e assinatura na aba Modelos." }); }}>Criar modelo padrão</Button>}</div>;
   return <div className="grid gap-4 lg:grid-cols-2">
     <div className="space-y-3">
       <div className="space-y-1"><Label htmlFor="cert-model">Modelo</Label>
