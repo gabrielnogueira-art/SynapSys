@@ -62,6 +62,7 @@ import {
   resolveMemberPhotoUrl,
 } from "../MemberPhoto";
 import { findMembers, MemberSortKey, SortDirection, sortMembers } from "../memberSearch";
+import { MemberMatriculaPicker } from "./MemberMatriculaPicker";
 
 function emptyMember(category: "membro" | "outro", defaultCongregation: string): FullSecretariatMember {
   return {
@@ -1272,18 +1273,10 @@ export function OccurrenceSchedulingTab() {
   const [occurrenceName, setOccurrenceName] = useState(
     store.auxCatalogs.ocorrencias.find((o) => o.allowScheduling)?.name || "Batismo nas águas"
   );
-  const [memberQuery, setMemberQuery] = useState("");
   const [selectedMemberId, setSelectedMemberId] = useState("");
+  const [pickerKey, setPickerKey] = useState(0);
   const [locality, setLocality] = useState(congregationOptions[0] || "Igreja Sede");
   const [notes, setNotes] = useState("");
-
-  const matchingMembers = useMemo(() => {
-    const q = memberQuery.trim().toLowerCase();
-    if (!q) return store.members.slice(0, 20);
-    return store.members
-      .filter((m) => `${m.matricula ?? ""} ${m.name}`.toLowerCase().includes(q))
-      .slice(0, 25);
-  }, [store.members, memberQuery]);
 
   const handleSchedule = async () => {
     const m = store.members.find((x) => x.id === selectedMemberId);
@@ -1305,6 +1298,7 @@ export function OccurrenceSchedulingTab() {
     });
     if (ok) {
       setSelectedMemberId("");
+      setPickerKey((k) => k + 1);
       setNotes("");
     }
   };
@@ -1322,28 +1316,13 @@ export function OccurrenceSchedulingTab() {
             <Label className="text-xs">Ocorrência</Label>
             <EditableAuxSelect catalogKey="ocorrencias" value={occurrenceName} onChange={setOccurrenceName} />
           </div>
-          <div className="md:col-span-3 space-y-1">
-            <Label className="text-xs">Buscar Pessoa (Matrícula / Nome)</Label>
-            <Input
-              placeholder="Digite para filtrar..."
-              value={memberQuery}
-              onChange={(e) => setMemberQuery(e.target.value)}
+          <div className="md:col-span-6">
+            <MemberMatriculaPicker
+              key={pickerKey}
+              value={selectedMemberId}
+              onChange={setSelectedMemberId}
+              label="Pessoa * — matrícula (ou nome / CPF para localizar)"
             />
-          </div>
-          <div className="md:col-span-3 space-y-1">
-            <Label className="text-xs">Pessoa Selecionada *</Label>
-            <Select value={selectedMemberId} onValueChange={setSelectedMemberId}>
-              <SelectTrigger>
-                <SelectValue placeholder="Escolha o membro..." />
-              </SelectTrigger>
-              <SelectContent>
-                {matchingMembers.map((m) => (
-                  <SelectItem key={m.id} value={m.id}>
-                    #{m.matricula ?? "-"} {m.name}
-                  </SelectItem>
-                ))}
-              </SelectContent>
-            </Select>
           </div>
           <div className="md:col-span-4 space-y-1">
             <Label className="text-xs">Localidade</Label>
@@ -1486,17 +1465,11 @@ export function OccurrenceConfirmationTab() {
 export function PersonTransferTab() {
   const { store, congregationOptions, canWrite, createTransfer } = useChurchSecretariat();
   const [date, setDate] = useState(new Date().toISOString().slice(0, 10));
-  const [query, setQuery] = useState("");
   const [memberId, setMemberId] = useState("");
+  const [pickerKey, setPickerKey] = useState(0);
   const [destination, setDestination] = useState(congregationOptions[1] || congregationOptions[0] || "Igreja Sede");
   const [occurrenceName, setOccurrenceName] = useState("Transferência Interna - Saída");
   const [notes, setNotes] = useState("");
-
-  const candidates = useMemo(() => {
-    const q = query.trim().toLowerCase();
-    if (!q) return store.members.slice(0, 20);
-    return store.members.filter((m) => `${m.matricula ?? ""} ${m.name}`.toLowerCase().includes(q)).slice(0, 25);
-  }, [store.members, query]);
 
   const handleSubmit = async () => {
     const m = store.members.find((x) => x.id === memberId);
@@ -1514,6 +1487,7 @@ export function PersonTransferTab() {
     });
     if (ok) {
       setMemberId("");
+      setPickerKey((k) => k + 1);
       setNotes("");
     }
   };
@@ -1529,24 +1503,13 @@ export function PersonTransferTab() {
             <Label className="text-xs">Data</Label>
             <Input type="date" value={date} onChange={(e) => setDate(e.target.value)} />
           </div>
-          <div className="md:col-span-3 space-y-1">
-            <Label className="text-xs">Filtrar Pessoa</Label>
-            <Input placeholder="Matrícula ou nome..." value={query} onChange={(e) => setQuery(e.target.value)} />
-          </div>
-          <div className="md:col-span-4 space-y-1">
-            <Label className="text-xs">Pessoa *</Label>
-            <Select value={memberId} onValueChange={setMemberId}>
-              <SelectTrigger>
-                <SelectValue placeholder="Selecione..." />
-              </SelectTrigger>
-              <SelectContent>
-                {candidates.map((m) => (
-                  <SelectItem key={m.id} value={m.id}>
-                    #{m.matricula ?? "-"} {m.name} ({m.congregation})
-                  </SelectItem>
-                ))}
-              </SelectContent>
-            </Select>
+          <div className="md:col-span-7">
+            <MemberMatriculaPicker
+              key={pickerKey}
+              value={memberId}
+              onChange={setMemberId}
+              label="Pessoa * — matrícula (ou nome / CPF para localizar)"
+            />
           </div>
           <div className="md:col-span-3 space-y-1">
             <Label className="text-xs">Igreja de Destino *</Label>

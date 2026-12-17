@@ -1,4 +1,4 @@
-import { ReactNode, useId, useMemo, useState } from "react";
+import { ReactNode, useEffect, useId, useMemo, useState } from "react";
 import { ArrowDown, ArrowUp, Loader2, Pencil, Plus, Save, Trash2, Upload } from "lucide-react";
 import { supabase } from "@/integrations/supabase/client";
 import { Button } from "@/components/ui/button";
@@ -12,6 +12,7 @@ import { useToast } from "@/hooks/use-toast";
 import { useChurchSecretariat } from "../useChurchSecretariatStore";
 import { useSecretariatAccess } from "../useSecretariatAccess";
 import { findMemberByMatricula, findMembers, foldSearchText } from "../memberSearch";
+import { MemberPhoto } from "../MemberPhoto";
 import { SEDE_BUCKET, type SedeData, type SedeRecord, type SedeStore } from "./useSedeRecords";
 
 type Member = ReturnType<typeof useChurchSecretariat>["store"]["members"][number];
@@ -44,17 +45,32 @@ export function SedeGate({ children }: { children: (canWrite: boolean) => ReactN
 export function MemberPicker({ id, value, onText, onPick }: { id: string; value: string; onText: (v: string) => void; onPick: (m: Member) => void }) {
   const { store } = useChurchSecretariat();
   const [open, setOpen] = useState(false);
-  const matches = useMemo(() => (open && value.trim().length >= 2 ? findMembers(store.members, value).slice(0, 8) : []), [open, value, store.members]);
+  // O campo mostra a matrícula digitada (não o nome gravado), para trocar de
+  // pessoa ser só editar a matrícula. O cartão abaixo confirma quem é.
+  const [q, setQ] = useState(value);
+  const [picked, setPicked] = useState<Member | null>(null);
+  // Limpeza externa (ex.: "Nova emissão") zera o campo e a pessoa localizada.
+  useEffect(() => { if (value === "") { setQ(""); setPicked(null); } }, [value]);
+  const matches = useMemo(() => (open && !picked && q.trim().length >= 2 ? findMembers(store.members, q).slice(0, 8) : []), [open, picked, q, store.members]);
+  const pick = (m: Member) => { setPicked(m); setQ(m.matricula ? String(m.matricula) : m.name); onPick(m); setOpen(false); };
   return <div className="space-y-1">
-    <Input id={id} value={value} placeholder="Matrícula (ou nome)" autoComplete="off" onChange={(e) => {
+    <Input id={id} value={q} placeholder="Matrícula (ou nome)" autoComplete="off" onChange={(e) => {
+      setQ(e.target.value);
       // Matrícula é única: matrícula exata já identifica a pessoa, sem confirmar o nome.
       const exact = findMemberByMatricula(store.members, e.target.value);
-      if (exact) { onPick(exact); setOpen(false); return; }
-      onText(e.target.value); setOpen(true);
+      if (exact) { pick(exact); return; }
+      setPicked(null); onText(e.target.value); setOpen(true);
     }} />
     {matches.length > 0 && <ul className="rounded-md border border-border divide-y divide-border max-h-52 overflow-y-auto bg-background">
-      {matches.map((m) => <li key={m.id}><button type="button" className="w-full text-left px-3 py-2 text-sm hover:bg-muted" onClick={() => { onPick(m); setOpen(false); }}>#{m.matricula} · {m.name} <span className="text-muted-foreground">— {m.congregation}</span></button></li>)}
+      {matches.map((m) => <li key={m.id}><button type="button" className="flex w-full items-center gap-3 text-left px-3 py-2 text-sm hover:bg-muted" onClick={() => pick(m)}><MemberPhoto path={m.photoPath} name={m.name} className="h-10 w-8" /><span className="min-w-0"><span className="block truncate">#{m.matricula} · {m.name}</span><span className="text-xs text-muted-foreground">{m.congregation}{m.role ? ` • ${m.role}` : ""}</span></span></button></li>)}
     </ul>}
+    {picked && <div className="flex items-center gap-3 border border-border rounded-md p-2">
+      <MemberPhoto path={picked.photoPath} name={picked.name} className="h-14 w-11" />
+      <div className="text-xs min-w-0">
+        <div className="text-sm font-medium truncate">{picked.matricula ? `#${picked.matricula} · ` : ""}{picked.name}</div>
+        <div className="text-muted-foreground">{picked.congregation}{picked.role ? ` • ${picked.role}` : ""} • {picked.status}</div>
+      </div>
+    </div>}
   </div>;
 }
 
