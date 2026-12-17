@@ -10,6 +10,7 @@ import {
   DEFAULT_PRICING_TIERS,
   getContractDelinquencySummary,
   renderClauseTemplate,
+  repriceContractsForTiers,
 } from "./saasDefaults";
 import type { ContractInvoice, PlatformContract } from "./types";
 
@@ -31,6 +32,40 @@ describe("saasDefaults pricing tiers", () => {
     const t4 = calculateTieredPrice("igreja", 60, DEFAULT_PRICING_TIERS);
     assert.equal(t4.unitPrice, 69.9);
     assert.equal(t4.totalMonthly, 4194);
+  });
+});
+
+describe("reenquadramento de contratos pela tabela", () => {
+  const base = {
+    code: "CTR-001",
+    activeModules: [],
+    codeFolder: "x",
+    entryPath: "/x",
+    authSource: "supabase" as const,
+    createdAt: "2026-12-01",
+  };
+  it("altera o contrato vigente conforme o critério da faixa", () => {
+    const contracts = [
+      { ...base, id: "c1", clientName: "AD Campos", segment: "igreja" as const, status: "ativo" as const, unitsCount: 15, monthlyValue: 999 },
+      { ...base, id: "c2", clientName: "Demo", segment: "igreja" as const, status: "demonstracao" as const, unitsCount: 15, monthlyValue: 999 },
+      { ...base, id: "c3", clientName: "Loja", segment: "comercio" as const, status: "implantacao" as const, unitsCount: 2, monthlyValue: 299.8 },
+    ];
+    const changes = repriceContractsForTiers(contracts, DEFAULT_PRICING_TIERS);
+    assert.equal(changes.length, 1);
+    assert.equal(changes[0].contractId, "c1");
+    assert.equal(changes[0].tierName, "Faixa 2 — Expansão");
+    assert.equal(changes[0].nextMonthly, 1348.5);
+    assert.equal(changes[0].previousMonthly, 999);
+  });
+  it("mudanca de valor na tabela reenquadra quem ja estava na faixa", () => {
+    const contracts = [
+      { ...base, id: "c1", clientName: "AD Campos", segment: "igreja" as const, status: "ativo" as const, unitsCount: 5, monthlyValue: 499.5 },
+    ];
+    const novaTabela = DEFAULT_PRICING_TIERS.map((t) =>
+      t.id === "igreja-1" ? { ...t, unitPrice: 109.9 } : t
+    );
+    const changes = repriceContractsForTiers(contracts, novaTabela);
+    assert.equal(changes[0].nextMonthly, 549.5);
   });
 });
 
