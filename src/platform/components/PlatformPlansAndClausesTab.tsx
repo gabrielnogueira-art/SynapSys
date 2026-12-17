@@ -47,7 +47,9 @@ import {
   DEFAULT_CONTRACT_CLAUSES,
   DEFAULT_PRICING_TIERS,
   formatBRL,
+  repriceContractsForTiers,
   renderClauseTemplate,
+  type ContractRepricing,
 } from "@/platform/saasDefaults";
 import { useToast } from "@/hooks/use-toast";
 
@@ -60,7 +62,7 @@ interface PlatformPlansAndClausesTabProps {
   onSelectContractId: (id: string) => void;
   activeSubSection?: "plans" | "clauses";
   onChangeSubSection?: (next: "plans" | "clauses") => void;
-  onSavePricingTiers: (tiers: PricingTier[]) => Promise<void>;
+  onSavePricingTiers: (tiers: PricingTier[]) => Promise<ContractRepricing[]>;
   onSaveClauseTemplates: (clauses: ContractClauseTemplate[]) => Promise<void>;
   onSaveBillingConfig: (config: PlatformBillingConfig) => Promise<void>;
   onUpdateContract: (contractId: string, patch: Partial<PlatformContract>) => Promise<void>;
@@ -211,11 +213,25 @@ export const PlatformPlansAndClausesTab = ({
     setTiersDraft((prev) => [...prev, newTier]);
   };
 
+  // Prévia do reenquadramento: quem muda de valor se a tabela for salva agora.
+  const repricingPreview = useMemo(
+    () => repriceContractsForTiers(contracts, tiersDraft),
+    [contracts, tiersDraft]
+  );
+
   const handleSaveTiers = async () => {
     setTiersSaving(true);
     try {
-      await onSavePricingTiers(tiersDraft);
-      toast({ title: "Tabela de planos e preços salva no Supabase!" });
+      const repriced = await onSavePricingTiers(tiersDraft);
+      toast({
+        title: "Tabela de planos e preços salva no Supabase!",
+        description:
+          repriced.length > 0
+            ? `${repriced.length} contrato(s) vigente(s) reenquadrado(s) pela nova tabela: ${repriced
+                .map((r) => `${r.clientName} ${formatBRL(r.previousMonthly)} → ${formatBRL(r.nextMonthly)}`)
+                .join("; ")}.`
+            : "Nenhum contrato vigente mudou de valor com esta tabela.",
+      });
     } catch (err: unknown) {
       toast({
         variant: "destructive",
@@ -708,7 +724,12 @@ export const PlatformPlansAndClausesTab = ({
                 Enquadramento dos Contratos Atuais na Tabela
               </CardTitle>
               <CardDescription>
-                Compare o valor cobrado em cada contrato com o valor sugerido pela tabela por unidade.
+                Salvar a tabela reenquadra os contratos vigentes pelo critério de cada um (segmento e
+                quantidade de unidades). Faturas já emitidas mantêm o valor; as próximas cobranças usam o
+                valor reenquadrado.{" "}
+                {repricingPreview.length > 0
+                  ? `Ao salvar agora, ${repricingPreview.length} contrato(s) mudam de valor (destacados abaixo).`
+                  : "Com a tabela atual, nenhum contrato vigente muda de valor."}
               </CardDescription>
             </CardHeader>
             <CardContent className="space-y-2.5">
