@@ -319,6 +319,46 @@ export function calculateTieredPrice(
   };
 }
 
+export interface ContractRepricing {
+  contractId: string;
+  clientName: string;
+  tierName: string;
+  units: number;
+  unitPrice: number;
+  previousMonthly: number;
+  nextMonthly: number;
+}
+
+/**
+ * Reenquadramento pela tabela vigente: alterar a tabela de valores altera
+ * os contratos vigentes conforme o critério de enquadramento de cada um
+ * (segmento + quantidade de unidades -> faixa). Contratos de demonstração
+ * não são contratos vigentes e ficam de fora. Faturas já emitidas não são
+ * reescritas; o novo valor vale para as próximas cobranças.
+ */
+export function repriceContractsForTiers(
+  contracts: PlatformContract[],
+  tiers: PricingTier[]
+): ContractRepricing[] {
+  const changes: ContractRepricing[] = [];
+  for (const contract of contracts) {
+    if (contract.status === "demonstracao") continue;
+    const calc = calculateTieredPrice(contract.segment, contract.unitsCount ?? 1, tiers);
+    const previousMonthly = roundCurrency(contract.monthlyValue ?? 0);
+    if (calc.totalMonthly === previousMonthly) continue;
+    changes.push({
+      contractId: contract.id,
+      clientName: contract.clientName,
+      tierName: calc.tier.name,
+      units: calc.units,
+      unitPrice: calc.unitPrice,
+      previousMonthly,
+      nextMonthly: calc.totalMonthly,
+    });
+  }
+  return changes;
+}
+
 export function todayIsoDate(now = new Date()): string {
   const y = now.getFullYear();
   const m = String(now.getMonth() + 1).padStart(2, "0");
