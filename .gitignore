@@ -22,3 +22,10 @@ dist-ssr
 *.njsproj
 *.sln
 *.sw?
+
+# Windows / Google Drive (desktop.ini quebra o Git quando cai em .git/refs)
+desktop.ini
+Thumbs.db
+
+# Marcador de sincronizacao do Muse
+.muse-sync.json
