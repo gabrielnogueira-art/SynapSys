@@ -26,7 +26,7 @@ import { buildPrintableSecretariatDocumentHtml, formatIsoDateBr } from "../secre
 import { FullSecretariatMember, IssuedDocumentRecord, PastoralCareAppointment, PrayerRequestItem } from "../secretariatTypes";
 import { EditableAuxSelect } from "./AuxCadastrosScreens";
 import { findMemberByMatricula, findMembers } from "../memberSearch";
-import { MemberPhoto } from "../MemberPhoto";
+import { MemberPhoto, resolveMemberPhotoUrl } from "../MemberPhoto";
 
 export type SecretariatDocumentKind =
   | "credencial"
@@ -218,11 +218,16 @@ export function DocumentIssuanceTab({ kind }: { kind: SecretariatDocumentKind })
       status: kind === "solicitacao_credencial" ? "pendente" : "emitido",
     });
     if (!created || kind === "solicitacao_credencial") return;
+    const photoUrl =
+      (kind === "credencial" || kind === "credencial_digital") && member?.photoPath
+        ? await resolveMemberPhotoUrl(member.photoPath).catch(() => null)
+        : null;
     openHtml(
       buildPrintableSecretariatDocumentHtml({
         churchName: clientName,
         doc: created,
         member,
+        photoUrl,
         childName: kind === "apresentacao_crianca" ? (childMode === "sem" ? childName : member?.name) : undefined,
         childBirthDate: kind === "apresentacao_crianca" ? (childMode === "sem" ? childBirth : member?.birthDate) : undefined,
         fatherName: kind === "apresentacao_crianca" ? (childMode === "sem" ? fatherName : member?.fatherName) : undefined,
@@ -233,9 +238,13 @@ export function DocumentIssuanceTab({ kind }: { kind: SecretariatDocumentKind })
     );
   };
 
-  const reprint = (doc: IssuedDocumentRecord) => {
+  const reprint = async (doc: IssuedDocumentRecord) => {
     const m = store.members.find((x) => x.id === doc.memberId);
-    openHtml(buildPrintableSecretariatDocumentHtml({ churchName: clientName, doc, member: m }));
+    const photoUrl =
+      (doc.kind === "credencial" || doc.kind === "credencial_digital") && m?.photoPath
+        ? await resolveMemberPhotoUrl(m.photoPath).catch(() => null)
+        : null;
+    openHtml(buildPrintableSecretariatDocumentHtml({ churchName: clientName, doc, member: m, photoUrl }));
   };
 
   return (
