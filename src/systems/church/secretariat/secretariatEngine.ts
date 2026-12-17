@@ -1116,6 +1116,7 @@ export function buildPrintableSecretariatDocumentHtml(params: {
   motherName?: string;
   destinationChurch?: string;
   validDays?: number;
+  photoUrl?: string | null;
 }): string {
   const { churchName, doc, member } = params;
   const issueBr = formatIsoDateBr(doc.issuedAt);
@@ -1131,16 +1132,25 @@ export function buildPrintableSecretariatDocumentHtml(params: {
   .name { font-size: 14px; font-weight: 700; margin-bottom: 4px; }
   .meta { font-size: 10px; line-height: 1.5; color: #e2e8f0; }
   .badge { display: inline-block; background: #2563eb; padding: 2px 8px; border-radius: 999px; font-size: 9px; font-weight: 700; margin-top: 6px; }
+  .row { display: flex; gap: 10px; }
+  .photo { width: 18mm; height: 24mm; object-fit: cover; border-radius: 4px; border: 1px solid rgba(255,255,255,.4); }
   @media print { body { background: #fff; padding: 0; } }
 </style></head><body>
   <div class="card">
     <div class="hdr">${escapeHtmlSec(churchName)}<br/><span style="font-weight:400;font-size:9px">CREDENCIAL DE ${escapeHtmlSec((member?.role || "MEMBRO").toUpperCase())}</span></div>
-    <div class="name">${escapeHtmlSec(doc.memberName)}</div>
-    <div class="meta">
-      Matrícula: <strong>#${escapeHtmlSec(doc.matricula ?? "-")}</strong><br/>
-      Congregação: ${escapeHtmlSec(doc.congregation)}<br/>
-      Batismo: ${escapeHtmlSec(formatIsoDateBr(member?.baptismDate))} • Emissão: ${escapeHtmlSec(issueBr)}<br/>
-      Validade: ${escapeHtmlSec(doc.validUntil ? formatIsoDateBr(doc.validUntil) : "Indeterminada")}
+    <div class="row">
+      ${params.photoUrl ? `<img class="photo" src="${escapeHtmlSec(params.photoUrl)}" alt="Foto" />` : ""}
+      <div>
+        <div class="name">${escapeHtmlSec(doc.memberName)}</div>
+        <div class="meta">
+          Matrícula: <strong>#${escapeHtmlSec(doc.matricula ?? "-")}</strong><br/>
+          Congregação: ${escapeHtmlSec(doc.congregation)}<br/>
+          ${member?.rg ? `Identidade: ${escapeHtmlSec(member.rg)}${member.rgIssuer ? `/${escapeHtmlSec(member.rgIssuer)}` : ""}<br/>` : ""}
+          ${member?.birthplace ? `Naturalidade: ${escapeHtmlSec(member.birthplace)}${member.birthState ? `/${escapeHtmlSec(member.birthState)}` : ""}<br/>` : ""}
+          Batismo: ${escapeHtmlSec(formatIsoDateBr(member?.baptismDate))} • Emissão: ${escapeHtmlSec(issueBr)}<br/>
+          Validade: ${escapeHtmlSec(doc.validUntil ? formatIsoDateBr(doc.validUntil) : "Indeterminada")}
+        </div>
+      </div>
     </div>
     <div class="badge">AUTENTICAÇÃO: ${escapeHtmlSec(authCode)}</div>
   </div>
@@ -1183,28 +1193,43 @@ export function buildPrintableSecretariatDocumentHtml(params: {
        <p style="text-align:center">Nascida em ${escapeHtmlSec(formatIsoDateBr(params.childBirthDate))}, filho(a) de <strong>${escapeHtmlSec(params.fatherName || "-")}</strong> e <strong>${escapeHtmlSec(params.motherName || "-")}</strong>,</p>
        <p style="text-align:center">foi apresentada ao Senhor em culto solene em <strong>${escapeHtmlSec(doc.congregation)}</strong>, em ${escapeHtmlSec(issueBr)}.</p>`;
 
+  const isCertificate = doc.kind === "certificado_batismo" || doc.kind === "apresentacao_crianca";
+  const verse =
+    doc.kind === "certificado_batismo"
+      ? "“Quem crer e for batizado será salvo.” — Marcos 16:16"
+      : doc.kind === "apresentacao_crianca"
+        ? "“Deixai vir a mim os pequeninos, e não os impeçais.” — Mateus 19:14"
+        : "";
+
   return `<!doctype html>
 <html lang="pt-BR"><head><meta charset="utf-8" /><title>${escapeHtmlSec(titleMap[doc.kind])}</title>
 <style>
-  body { font-family: Georgia, serif; color: #0f172a; padding: 32px; max-width: 780px; margin: 0 auto; }
-  .frame { border: 3px double #1e3a5f; padding: 32px; border-radius: 6px; }
-  h1 { text-align: center; font-size: 20px; margin: 0 0 4px; color: #1e3a5f; }
-  .sub { text-align: center; font-size: 13px; color: #475569; margin-bottom: 24px; }
-  p { line-height: 1.75; font-size: 14px; }
-  .sigs { display: flex; justify-content: space-between; margin-top: 56px; gap: 32px; }
-  .sig { flex: 1; text-align: center; border-top: 1px solid #334155; padding-top: 6px; font-size: 12px; }
-  .foot { margin-top: 28px; font-size: 10px; color: #64748b; text-align: center; }
+  @page { size: A4 ${isCertificate ? "landscape" : "portrait"}; margin: 0; }
+  body { font-family: Georgia, 'Times New Roman', serif; color: #0f172a; margin: 0; }
+  .frame { border: 3px double #1e3a5f; padding: 36px 44px; margin: 14mm; ${isCertificate ? "height: calc(210mm - 28mm); box-sizing: border-box; display: flex; flex-direction: column;" : ""} }
+  h1 { text-align: center; font-size: 21px; margin: 0 0 4px; color: #1e3a5f; letter-spacing: .03em; }
+  .sub { text-align: center; font-size: 14px; letter-spacing: .12em; color: #334155; margin-bottom: 10px; }
+  .verse { text-align: center; font-style: italic; font-size: 12px; color: #64748b; margin-bottom: 20px; }
+  p { line-height: 1.75; font-size: 14.5px; }
+  .spacer { flex: 1; }
+  .place { text-align: center; font-size: 13px; margin-top: 18px; }
+  .sigs { display: flex; justify-content: space-between; margin-top: 44px; gap: 40px; }
+  .sig { flex: 1; text-align: center; border-top: 1px solid #334155; padding-top: 6px; font-size: 12.5px; }
+  .sig small { display: block; color: #64748b; font-size: 10.5px; }
+  .foot { margin-top: 22px; font-size: 9.5px; color: #64748b; text-align: center; }
 </style></head><body>
   <div class="frame">
     <h1>${escapeHtmlSec(churchName)}</h1>
-    <div class="sub">${escapeHtmlSec(titleMap[doc.kind])} • Emissão: ${escapeHtmlSec(issueBr)}</div>
+    <div class="sub">${escapeHtmlSec(titleMap[doc.kind])}</div>
+    ${verse ? `<div class="verse">${escapeHtmlSec(verse)}</div>` : ""}
     ${bodyHtml}
     ${doc.notes ? `<p><em>Observações: ${escapeHtmlSec(doc.notes)}</em></p>` : ""}
+    ${isCertificate ? `<div class="spacer"></div><div class="place">${escapeHtmlSec(doc.congregation)}, ${escapeHtmlSec(issueBr)}</div>` : ""}
     <div class="sigs">
-      <div class="sig">${escapeHtmlSec(doc.pastorName || "Pastor Presidente")}</div>
-      <div class="sig">${escapeHtmlSec(doc.secretaryName || "Secretário(a) Geral")}</div>
+      <div class="sig">${escapeHtmlSec(doc.pastorName || "Pastor Presidente")}<small>Pastor Presidente</small></div>
+      <div class="sig">${escapeHtmlSec(doc.secretaryName || "Secretário(a) Geral")}<small>Secretário(a)</small></div>
     </div>
-    <div class="foot">Documento gerado sob demanda pelo SynapSys (Zero File Storage) • Código: ${escapeHtmlSec(authCode)}</div>
+    <div class="foot">Documento gerado sob demanda pelo SynapSys (Zero File Storage) • Código de autenticação: ${escapeHtmlSec(authCode)}</div>
   </div>
   <script>window.print()</script>
 </body></html>`;
@@ -1396,72 +1421,164 @@ export function buildPrintableMemberRecordHtml(params: {
 }
 
 /**
- * Fichas cadastrais resumidas imprimíveis (relatório de pessoas).
- * Uma ficha compacta por pessoa, sempre com a foto vinculada ao cadastro
- * (link temporário da área privada) ou o espaço da foto quando não houver.
+ * Ficha Cadastral (resumida) no modelo do Membros Web, capturado por
+ * inspeção somente leitura em 2026-12-17: A4 retrato, uma ficha por página,
+ * cabeçalho com a igreja à esquerda e Nº Matrícula/Data Cadastro à direita,
+ * foto 3x4 no canto superior direito, seções DADOS PESSOAIS, DADOS
+ * ECLESIÁSTICOS, ENDEREÇO, CONTATO, FAMÍLIA e OBSERVAÇÕES nesta ordem, e
+ * rodapé de assinaturas (Membro | Pastor/Secretário | Data).
  */
 export function buildPrintableResumedMemberRecordsHtml(params: {
   churchName: string;
   records: Array<{ member: FullSecretariatMember; photoUrl?: string | null }>;
   issuedAt?: Date;
 }): string {
-  const issuedBr = (params.issuedAt ?? new Date()).toLocaleDateString("pt-BR");
-  const field = (label: string, value?: string | number | null) =>
-    value === undefined || value === null || String(value).trim() === ""
-      ? ""
-      : `<div class="f"><span>${escapeHtmlSec(label)}</span><strong>${escapeHtmlSec(value)}</strong></div>`;
+  const issued = params.issuedAt ?? new Date();
+  const issuedBr = issued.toLocaleDateString("pt-BR");
+
+  const ageOf = (birthDate?: string): string => {
+    if (!birthDate) return "";
+    const birth = new Date(`${birthDate}T00:00:00`);
+    if (Number.isNaN(birth.getTime())) return "";
+    let age = issued.getFullYear() - birth.getFullYear();
+    const m = issued.getMonth() - birth.getMonth();
+    if (m < 0 || (m === 0 && issued.getDate() < birth.getDate())) age--;
+    return age >= 0 ? `${age} anos` : "";
+  };
+
+  const cell = (label: string, value?: string | number | null, span = 1) =>
+    `<div class="c" style="grid-column: span ${span}"><span>${escapeHtmlSec(label)}</span><strong>${
+      value === undefined || value === null || String(value).trim() === "" ? "&nbsp;" : escapeHtmlSec(value)
+    }</strong></div>`;
+
+  const section = (title: string, cells: string) =>
+    `<h3>${escapeHtmlSec(title)}</h3><div class="grid">${cells}</div>`;
 
   const cards = params.records
     .map(({ member: m, photoUrl }) => {
-      const addressLine = [m.address, m.addressNumber ? `nº ${m.addressNumber}` : "", m.neighborhood, m.city, m.state]
-        .filter(Boolean)
-        .join(" — ");
+      const baptismOccurrence = (m.occurrences ?? []).find((o) =>
+        o.occurrenceName.toLowerCase().includes("batismo")
+      );
+      const conversionOccurrence = (m.occurrences ?? []).find((o) =>
+        o.occurrenceName.toLowerCase().includes("convers")
+      );
+      const children = (m.familyLinks ?? [])
+        .filter((f) => /filh/i.test(f.relationship))
+        .map((f) => f.name)
+        .join("; ");
+      const phones = (m.phones ?? []).map((ph) => `(${ph.ddd}) ${ph.number}`).join(" • ");
       const photo = photoUrl
         ? `<img class="photo" src="${escapeHtmlSec(photoUrl)}" alt="Foto de ${escapeHtmlSec(m.name)}" />`
-        : `<div class="photo empty">Sem foto</div>`;
+        : `<div class="photo empty">FOTO 3x4</div>`;
+
       return `<article class="ficha">
-        <header>${photo}<div>
-          <h2>${m.matricula ? `#${escapeHtmlSec(m.matricula)} · ` : ""}${escapeHtmlSec(m.name)}</h2>
-          <p>${escapeHtmlSec(m.congregation)}${m.role ? ` • ${escapeHtmlSec(m.role)}` : ""} • Situação: ${escapeHtmlSec(m.status)}${
-            m.statusReason ? ` — ${escapeHtmlSec(m.statusReason)}` : ""
-          }</p>
-        </div></header>
-        <div class="grid">
-          ${field("Nascimento", m.birthDate ? formatIsoDateBr(m.birthDate) : "")}
-          ${field("Sexo", m.gender === "M" ? "Masculino" : m.gender === "F" ? "Feminino" : "")}
-          ${field("Estado civil", m.maritalStatus)}
-          ${field("Telefone / WhatsApp", m.phone)}
-          ${field("E-mail", m.email)}
-          ${field("CPF", m.cpf)}
-          ${field("Batismo", m.baptismDate ? formatIsoDateBr(m.baptismDate) : "")}
-          ${field("Membro desde", m.memberSince ? formatIsoDateBr(m.memberSince) : "")}
-          ${field("Endereço", addressLine)}
-          ${field("Profissão", m.profession)}
-        </div>
+        <header>
+          <div class="hdr-left">
+            <div class="church">${escapeHtmlSec(params.churchName)}</div>
+            <h2>FICHA CADASTRAL</h2>
+            <div class="sub">Situação: ${escapeHtmlSec(m.status)}${m.statusReason ? ` — ${escapeHtmlSec(m.statusReason)}` : ""}</div>
+          </div>
+          <div class="hdr-right">
+            <div><span>Nº Matrícula:</span><strong>${escapeHtmlSec(m.matricula ?? "-")}</strong></div>
+            <div><span>Data Cadastro:</span><strong>${escapeHtmlSec(formatIsoDateBr(m.createdAt))}</strong></div>
+            ${photo}
+          </div>
+        </header>
+        ${section(
+          "DADOS PESSOAIS",
+          [
+            cell("Nome", m.name, 6),
+            cell("Nome do Pai", m.fatherName, 3),
+            cell("Nome da Mãe", m.motherName, 3),
+            cell("Data de Nascimento", m.birthDate ? formatIsoDateBr(m.birthDate) : "", 2),
+            cell("Idade", ageOf(m.birthDate), 2),
+            cell("Sexo", m.gender === "M" ? "Masculino" : m.gender === "F" ? "Feminino" : "", 2),
+            cell("Estado Civil", m.maritalStatus, 2),
+            cell("Naturalidade", [m.birthplace, m.birthState].filter(Boolean).join(" / "), 2),
+            cell("Nacionalidade", m.nationality || m.originCountry, 2),
+            cell("CPF", m.cpf, 2),
+            cell("RG", m.rg, 2),
+            cell("Órgão Expedidor", m.rgIssuer, 2),
+            cell("Profissão", m.profession, 3),
+            cell("Escolaridade", m.educationLevel || m.academicFormation, 3),
+            cell("Tipo Sanguíneo", m.bloodType, 2),
+            cell("Título de Eleitor", m.voterTitle, 2),
+            cell("Zona / Seção", [m.voterZone, m.voterSection].filter(Boolean).join(" / "), 2),
+          ].join("")
+        )}
+        ${section(
+          "DADOS ECLESIÁSTICOS",
+          [
+            cell("Cargo / Função", m.role, 3),
+            cell("Data de Admissão", m.memberSince ? formatIsoDateBr(m.memberSince) : "", 3),
+            cell("Igreja / Congregação", m.congregation, 6),
+            cell("Data de Batismo", m.baptismDate ? formatIsoDateBr(m.baptismDate) : "", 3),
+            cell("Local de Batismo", baptismOccurrence?.locality, 3),
+            cell("Data de Conversão", conversionOccurrence ? formatIsoDateBr(conversionOccurrence.date) : "", 3),
+            cell("Religião Anterior", m.religiousOrigin, 3),
+          ].join("")
+        )}
+        ${section(
+          "ENDEREÇO",
+          [
+            cell("CEP", m.cep, 2),
+            cell("Logradouro", m.address, 3),
+            cell("Nº", m.addressNumber, 1),
+            cell("Complemento", m.complement, 3),
+            cell("Bairro", m.neighborhood, 3),
+            cell("Cidade", m.city, 3),
+            cell("UF", m.state, 1),
+            cell("País", m.country, 2),
+          ].join("")
+        )}
+        ${section(
+          "CONTATO",
+          [cell("Telefone / Celular", phones || m.phone, 4), cell("E-mail", m.email, 2)].join("")
+        )}
+        ${section(
+          "FAMÍLIA",
+          [
+            cell("Cônjuge", m.spouseName, 4),
+            cell("Data de Casamento", m.marriageDate ? formatIsoDateBr(m.marriageDate) : "", 2),
+            cell("Filhos", children, 6),
+          ].join("")
+        )}
+        ${section("OBSERVAÇÕES", cell("", m.notes, 6))}
+        <footer>
+          <div class="sig">Assinatura do Membro</div>
+          <div class="sig">Assinatura do Pastor/Secretário</div>
+        </footer>
+        <div class="date">Data: ____/____/________</div>
+        <div class="gen">Ficha Cadastral Resumida emitida em ${escapeHtmlSec(issuedBr)} pela Secretaria</div>
       </article>`;
     })
     .join("");
 
   return `<!doctype html>
-<html lang="pt-BR"><head><meta charset="utf-8" /><title>Ficha Cadastral Resumida — ${escapeHtmlSec(params.churchName)}</title>
+<html lang="pt-BR"><head><meta charset="utf-8" /><title>Ficha Cadastral — ${escapeHtmlSec(params.churchName)}</title>
 <style>
-  body { font-family: Arial, sans-serif; color: #0f172a; margin: 18px; }
-  .top { max-width: 820px; margin: 0 auto 14px; }
-  .top h1 { font-size: 17px; margin: 0; color: #1e3a5f; }
-  .top p { font-size: 12px; color: #475569; margin: 4px 0 0; }
-  .ficha { max-width: 820px; margin: 0 auto 14px; border: 1px solid #cbd5e1; border-radius: 8px; padding: 16px; break-inside: avoid; }
-  .ficha header { display: flex; gap: 14px; align-items: center; border-bottom: 1px solid #e2e8f0; padding-bottom: 10px; margin-bottom: 10px; }
-  .photo { width: 72px; height: 96px; object-fit: cover; border-radius: 6px; border: 1px solid #cbd5e1; }
-  .photo.empty { display: flex; align-items: center; justify-content: center; background: #f1f5f9; color: #64748b; font-size: 11px; }
-  .ficha h2 { font-size: 15px; margin: 0 0 3px; color: #1e3a5f; }
-  .ficha header p { font-size: 12px; color: #475569; margin: 0; }
-  .grid { display: grid; grid-template-columns: 1fr 1fr; gap: 7px 18px; }
-  .f span { display: block; font-size: 9px; text-transform: uppercase; color: #64748b; }
-  .f strong { font-size: 12.5px; font-weight: 600; }
-  @media print { body { margin: 0; } .ficha { border-color: #94a3b8; } }
+  @page { size: A4 portrait; margin: 12mm; }
+  body { font-family: Arial, sans-serif; color: #111; margin: 0; }
+  .ficha { page-break-after: always; }
+  .ficha:last-child { page-break-after: auto; }
+  header { display: flex; justify-content: space-between; border-bottom: 2px solid #111; padding-bottom: 8px; margin-bottom: 10px; }
+  .church { font-size: 11px; }
+  header h2 { font-size: 17px; margin: 2px 0; letter-spacing: .04em; }
+  .sub { font-size: 11px; color: #334155; }
+  .hdr-right { text-align: right; font-size: 11px; }
+  .hdr-right span { color: #475569; margin-right: 4px; }
+  .hdr-right strong { border-bottom: 1px solid #111; padding: 0 10px; }
+  .photo { width: 30mm; height: 40mm; object-fit: cover; border: 1px solid #64748b; margin-top: 6px; }
+  .photo.empty { display: inline-flex; align-items: center; justify-content: center; color: #64748b; font-size: 9px; border-style: dashed; }
+  h3 { font-size: 12px; margin: 12px 0 6px; border-bottom: 1px solid #94a3b8; padding-bottom: 2px; }
+  .grid { display: grid; grid-template-columns: repeat(6, 1fr); gap: 8px 12px; }
+  .c span { display: block; font-size: 8.5px; text-transform: uppercase; color: #475569; }
+  .c strong { display: block; font-size: 12px; font-weight: 600; border-bottom: 1px solid #cbd5e1; min-height: 16px; padding-bottom: 2px; }
+  footer { display: flex; justify-content: space-between; gap: 40px; margin-top: 34px; }
+  .sig { flex: 1; border-top: 1px solid #111; padding-top: 4px; text-align: center; font-size: 11px; }
+  .date { text-align: center; font-size: 11px; margin-top: 14px; }
+  .gen { text-align: right; font-size: 9px; color: #64748b; margin-top: 10px; }
 </style></head><body>
-  <div class="top"><h1>${escapeHtmlSec(params.churchName)}</h1>
-  <p>Ficha Cadastral Resumida • ${params.records.length} ficha(s) • Emitida em ${escapeHtmlSec(issuedBr)} pela Secretaria</p></div>
   ${cards || "<p>Nenhuma pessoa para os filtros selecionados.</p>"}
   <script>window.print()</script>
 </body></html>`;
