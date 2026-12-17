@@ -1128,15 +1128,17 @@ function formatCpf(value?: string): string {
   return `${d.slice(0, 3)}.${d.slice(3, 6)}.${d.slice(6, 9)}-${d.slice(9)}`;
 }
 
-function fieldFont(value: string, capMm = 2.7): string {
-  const n = value.length;
-  const base = n <= 26 ? 2.7 : n <= 38 ? 2.3 : n <= 52 ? 1.95 : 1.7;
-  return `${Math.min(base, capMm)}mm`;
+function fieldFont(value: string, boxWidthPct: number): string {
+  // Fonte que cabe numa linha só dentro da caixa branca (largura do cartão: 98mm).
+  const boxMm = (boxWidthPct / 100) * 98 - 3.4;
+  const fit = boxMm / Math.max(value.length, 1) / 0.66;
+  return `${Math.max(1.45, Math.min(2.7, fit)).toFixed(2)}mm`;
 }
 
 /**
  * Credencial no modelo oficial da igreja (arte frente/verso do Membros Web):
- * os dados são sobrepostos nos campos da arte, nas mesmas posições do modelo.
+ * os dados são sobrepostos dentro das caixas brancas da arte (posições
+ * medidas na arte), alinhados à esquerda e centralizados na vertical.
  */
 function credencialCardHtml(
   doc: IssuedDocumentRecord,
@@ -1156,29 +1158,29 @@ function credencialCardHtml(
   const identidade = member?.rg
     ? `${member.rg}${member.rgIssuer ? ` - ${member.rgIssuer}` : ""}`
     : "";
-  const f = (value: string, style: string, capMm?: number) =>
-    `<div class="fld" style="${style};font-size:${fieldFont(value, capMm)}">${escapeHtmlSec(value)}</div>`;
+  const f = (value: string, left: number, top: number, width: number, height = 6.3) =>
+    `<div class="fld" style="left:${left}%;top:${top}%;width:${width}%;height:${height}%;font-size:${fieldFont(value, width)}">${escapeHtmlSec(value)}</div>`;
 
   const front = `<div class="card">
     <img class="bg" src="${CREDENCIAL_FRONT_BG}" alt="" />
-    ${f(doc.memberName.toUpperCase(), "left:21.5%;top:33%;width:77.6%;height:9.7%")}
-    ${f(formatCpf(member?.cpf), "left:21.5%;top:50%;width:33.2%;height:9.7%")}
-    ${f(String(doc.matricula ?? ""), "left:57%;top:50%;width:27.6%;height:9.7%")}
-    ${f(atividade, "left:21.5%;top:66.5%;width:49%;height:9.7%")}
-    ${f(doc.congregation.toUpperCase(), "left:21.5%;top:84%;width:49%;height:9.7%")}
+    ${f(doc.memberName.toUpperCase(), 25.5, 35.9, 69.2)}
+    ${f(formatCpf(member?.cpf), 25.5, 52.2, 36.1)}
+    ${f(String(doc.matricula ?? ""), 63.7, 52.2, 30.9)}
+    ${f(atividade, 25.5, 68.4, 49.1)}
+    ${f(doc.congregation.toUpperCase(), 25.3, 84.5, 49.2, 6.1)}
     ${qrUrl ? `<img class="qr" src="${escapeHtmlSec(qrUrl)}" alt="QR" />` : ""}
     ${photoUrl ? `<img class="photo" src="${escapeHtmlSec(photoUrl)}" alt="Foto" />` : ""}
   </div>`;
 
   const back = `<div class="card">
     <img class="bg" src="${CREDENCIAL_BACK_BG}" alt="" />
-    ${f(member?.baptismDate ? formatIsoDateBr(member.baptismDate) : "", "left:3.7%;top:17%;width:21%;height:9.7%")}
-    ${f((baptismOccurrence?.locality ?? "").toUpperCase(), "left:27.1%;top:17%;width:69.2%;height:9.7%")}
-    ${f(naturalidade, "left:3.7%;top:34.5%;width:38.8%;height:9.7%", 2.0)}
-    ${f(member?.birthDate ? formatIsoDateBr(member.birthDate) : "", "left:44.9%;top:34.5%;width:51.4%;height:9.7%")}
-    ${f(member?.gender ?? "", "left:3.7%;top:52%;width:12.6%;height:9.7%")}
-    ${f(member?.maritalStatus ?? "", "left:18.7%;top:52%;width:20.1%;height:9.7%")}
-    ${f(identidade, "left:41.1%;top:52%;width:55.1%;height:9.7%", 2.2)}
+    ${f(member?.baptismDate ? formatIsoDateBr(member.baptismDate) : "", 7.5, 11.9, 26.9, 7)}
+    ${f((baptismOccurrence?.locality ?? "").toUpperCase(), 37.5, 11.9, 57.7, 7)}
+    ${f(naturalidade, 7.5, 30.7, 42.7, 7)}
+    ${f(member?.birthDate ? formatIsoDateBr(member.birthDate) : "", 52.5, 30.9, 42.7, 6.9)}
+    ${f(member?.gender ?? "", 7.5, 49.5, 17.3, 7)}
+    ${f(member?.maritalStatus ?? "", 26.9, 49.5, 23.8, 7)}
+    ${f(identidade, 52.5, 49.5, 42.7, 7)}
   </div>`;
 
   return `<div class="pair">${front}${back}</div>`;
@@ -1193,9 +1195,9 @@ function credencialPageHtml(cards: string[], titleName: string): string {
   .pair { display: flex; gap: 4mm; margin-bottom: 4mm; break-inside: avoid; }
   .card { position: relative; width: 98mm; height: 47.5mm; flex: none; -webkit-print-color-adjust: exact; print-color-adjust: exact; }
   .bg { position: absolute; inset: 0; width: 100%; height: 100%; }
-  .fld { position: absolute; display: flex; align-items: center; justify-content: center; text-align: center; font-weight: 700; color: #111827; line-height: 1.05; overflow: hidden; }
-  .photo { position: absolute; left: 86.9%; top: 61.2%; width: 12.6%; height: 33%; object-fit: cover; }
-  .qr { position: absolute; left: 4.7%; top: 65%; width: 12.1%; height: 25.2%; }
+  .fld { position: absolute; display: flex; align-items: center; justify-content: flex-start; text-align: left; padding-left: 1.6mm; box-sizing: border-box; white-space: nowrap; font-weight: 700; color: #111827; line-height: 1.05; overflow: hidden; }
+  .photo { position: absolute; left: 76.6%; top: 61.2%; width: 18.1%; height: 29.4%; object-fit: cover; }
+  .qr { position: absolute; left: 3.4%; top: 64.8%; width: 15.8%; height: 22.2%; object-fit: contain; }
   @media print { body { background: #fff; padding: 0; } }
 </style></head><body>
   ${cards.join("\n")}

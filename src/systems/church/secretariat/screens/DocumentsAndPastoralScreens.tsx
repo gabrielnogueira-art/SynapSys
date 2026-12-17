@@ -32,10 +32,12 @@ import QRCode from "qrcode";
 
 async function credencialQrUrl(doc: IssuedDocumentRecord, churchName: string): Promise<string | null> {
   try {
-    return await QRCode.toDataURL(
-      `CREDENCIAL ${credencialAuthCode(doc)} MATRICULA ${doc.matricula ?? "-"} ${churchName}`,
-      { margin: 0, width: 240 }
-    );
+    // O QR do modelo representa a matrícula (leitura rápida da matrícula).
+    void churchName;
+    return await QRCode.toDataURL(String(doc.matricula ?? credencialAuthCode(doc)), {
+      margin: 0,
+      width: 240,
+    });
   } catch {
     return null;
   }
