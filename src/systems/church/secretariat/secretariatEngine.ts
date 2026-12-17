@@ -1129,8 +1129,8 @@ function formatCpf(value?: string): string {
 }
 
 function fieldFont(value: string, boxWidthPct: number): string {
-  // Fonte que cabe numa linha só dentro da caixa branca (largura do cartão: 98mm).
-  const boxMm = (boxWidthPct / 100) * 98 - 3.4;
+  // Fonte que cabe numa linha só dentro da caixa branca (cartão tamanho RG: 85,6mm).
+  const boxMm = (boxWidthPct / 100) * 85.6 - 3.4;
   const fit = boxMm / Math.max(value.length, 1) / 0.66;
   return `${Math.max(1.45, Math.min(2.7, fit)).toFixed(2)}mm`;
 }
@@ -1193,7 +1193,7 @@ function credencialPageHtml(cards: string[], titleName: string): string {
   @page { size: A4 portrait; margin: 8mm; }
   body { font-family: Arial, sans-serif; background: #f1f5f9; padding: 16px; margin: 0; }
   .pair { display: flex; gap: 4mm; margin-bottom: 4mm; break-inside: avoid; }
-  .card { position: relative; width: 98mm; height: 47.5mm; flex: none; -webkit-print-color-adjust: exact; print-color-adjust: exact; }
+  .card { position: relative; width: 85.6mm; height: 54mm; flex: none; -webkit-print-color-adjust: exact; print-color-adjust: exact; }
   .bg { position: absolute; inset: 0; width: 100%; height: 100%; }
   .fld { position: absolute; display: flex; align-items: center; justify-content: flex-start; text-align: left; padding-left: 1.6mm; box-sizing: border-box; white-space: nowrap; font-weight: 700; color: #111827; line-height: 1.05; overflow: hidden; }
   .photo { position: absolute; left: 76.6%; top: 61.2%; width: 18.1%; height: 29.4%; object-fit: cover; }
