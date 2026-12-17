@@ -49,6 +49,19 @@ export function memberMatchesQuery(m: SearchableMember, rawQuery: string): boole
   return q.split(" ").every((term) => hay.includes(term));
 }
 
+/**
+ * Matrícula é única por pessoa: quando a busca é exatamente uma matrícula
+ * existente, ela já identifica a pessoa — sem etapa de confirmar o nome.
+ */
+export function findMemberByMatricula<T extends SearchableMember>(
+  members: T[],
+  rawQuery: string
+): T | null {
+  const matricula = parseMatriculaQuery(rawQuery);
+  if (matricula === null) return null;
+  return members.find((m) => m.matricula === matricula) ?? null;
+}
+
 /** Matrícula exata vem primeiro; depois, quem casa com a busca. */
 export function findMembers<T extends SearchableMember>(members: T[], rawQuery: string): T[] {
   const matricula = parseMatriculaQuery(rawQuery);

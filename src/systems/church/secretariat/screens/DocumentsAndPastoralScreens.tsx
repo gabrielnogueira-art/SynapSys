@@ -1,5 +1,5 @@
 import { useMemo, useState } from "react";
-import { FileText, Plus, Printer, Trash2 } from "lucide-react";
+import { FileText, Plus, Printer, RotateCcw, Trash2 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
@@ -25,6 +25,8 @@ import { useChurchSecretariat } from "../useChurchSecretariatStore";
 import { buildPrintableSecretariatDocumentHtml, formatIsoDateBr } from "../secretariatEngine";
 import { FullSecretariatMember, IssuedDocumentRecord, PastoralCareAppointment, PrayerRequestItem } from "../secretariatTypes";
 import { EditableAuxSelect } from "./AuxCadastrosScreens";
+import { findMemberByMatricula, findMembers } from "../memberSearch";
+import { MemberPhoto } from "../MemberPhoto";
 
 export type SecretariatDocumentKind =
   | "credencial"
@@ -52,33 +54,77 @@ function MemberPicker({
 }) {
   const { store } = useChurchSecretariat();
   const [q, setQ] = useState("");
-  const options = useMemo(() => {
-    const t = q.trim().toLowerCase();
-    return store.members
-      .filter((m) => !t || `${m.matricula ?? ""} ${m.name} ${m.cpf ?? ""}`.toLowerCase().includes(t))
-      .slice(0, 30);
-  }, [store.members, q]);
+  const selected = store.members.find((m) => m.id === value);
+  const options = useMemo(
+    () => (q.trim() ? findMembers(store.members, q).slice(0, 30) : []),
+    [store.members, q]
+  );
+
+  // Matrícula é única: digitou a matrícula exata, a pessoa já está
+  // identificada — nada de confirmar o nome numa segunda etapa.
+  const handleQuery = (next: string) => {
+    setQ(next);
+    const exact = findMemberByMatricula(store.members, next);
+    if (exact) onChange(exact.id);
+    else if (value) onChange("");
+  };
+
   return (
-    <div className="grid grid-cols-1 md:grid-cols-2 gap-2">
-      <div className="space-y-1">
-        <Label className="text-xs">Localizar (Matrícula / Nome / CPF)</Label>
-        <Input value={q} onChange={(e) => setQ(e.target.value)} placeholder="Digite para filtrar..." />
+    <div className="space-y-2">
+      <div className="grid grid-cols-1 md:grid-cols-2 gap-2">
+        <div className="space-y-1">
+          <Label className="text-xs">Matrícula (ou nome / CPF para localizar)</Label>
+          <Input
+            value={q}
+            onChange={(e) => handleQuery(e.target.value)}
+            placeholder="Digite a matrícula..."
+          />
+        </div>
+        {!selected && (
+          <div className="space-y-1">
+            <Label className="text-xs">{label}</Label>
+            <Select value={value} onValueChange={onChange}>
+              <SelectTrigger>
+                <SelectValue placeholder="Selecione..." />
+              </SelectTrigger>
+              <SelectContent>
+                {options.map((m) => (
+                  <SelectItem key={m.id} value={m.id}>
+                    #{m.matricula ?? "-"} {m.name} ({m.congregation})
+                  </SelectItem>
+                ))}
+              </SelectContent>
+            </Select>
+          </div>
+        )}
       </div>
-      <div className="space-y-1">
-        <Label className="text-xs">{label}</Label>
-        <Select value={value} onValueChange={onChange}>
-          <SelectTrigger>
-            <SelectValue placeholder="Selecione..." />
-          </SelectTrigger>
-          <SelectContent>
-            {options.map((m) => (
-              <SelectItem key={m.id} value={m.id}>
-                #{m.matricula ?? "-"} {m.name} ({m.congregation})
-              </SelectItem>
-            ))}
-          </SelectContent>
-        </Select>
-      </div>
+      {selected && (
+        <div className="flex items-center gap-3 border border-border rounded-md p-2">
+          <MemberPhoto path={selected.photoPath} name={selected.name} className="h-14 w-11" />
+          <div className="text-xs min-w-0">
+            <div className="text-sm font-medium truncate">
+              {selected.matricula ? `#${selected.matricula} · ` : ""}
+              {selected.name}
+            </div>
+            <div className="text-muted-foreground">
+              {selected.congregation}
+              {selected.role ? ` • ${selected.role}` : ""} • {selected.status}
+            </div>
+          </div>
+          <Button
+            type="button"
+            size="sm"
+            variant="ghost"
+            className="ml-auto"
+            onClick={() => {
+              setQ("");
+              onChange("");
+            }}
+          >
+            Trocar pessoa
+          </Button>
+        </div>
+      )}
     </div>
   );
 }
@@ -123,7 +169,24 @@ export function DocumentIssuanceTab({ kind }: { kind: SecretariatDocumentKind })
   const [motherName, setMotherName] = useState("");
   const [childCongregation, setChildCongregation] = useState(congregationOptions[0] || "Igreja Sede");
 
+  const [formKey, setFormKey] = useState(0);
   const member: FullSecretariatMember | undefined = store.members.find((m) => m.id === memberId);
+
+  /** Começar do zero: limpa a emissão atual sem recarregar a página. */
+  const resetForm = () => {
+    setMemberId("");
+    setDestinationChurch("");
+    setValidDays("30");
+    setIncludeFamily(false);
+    setSelectedFamily([]);
+    setPastorName("");
+    setNotes("");
+    setChildName("");
+    setChildBirth("");
+    setFatherName("");
+    setMotherName("");
+    setFormKey((k) => k + 1);
+  };
 
   const docKindValue: IssuedDocumentRecord["kind"] =
     kind === "cartas" ? letterKind : (kind as IssuedDocumentRecord["kind"]);
@@ -194,7 +257,7 @@ export function DocumentIssuanceTab({ kind }: { kind: SecretariatDocumentKind })
         )}
 
         {!(kind === "apresentacao_crianca" && childMode === "sem") && (
-          <MemberPicker value={memberId} onChange={setMemberId} />
+          <MemberPicker key={formKey} value={memberId} onChange={setMemberId} />
         )}
 
         {kind === "apresentacao_crianca" && childMode === "sem" && (
@@ -310,10 +373,15 @@ export function DocumentIssuanceTab({ kind }: { kind: SecretariatDocumentKind })
           </div>
         </div>
 
-        <Button size="sm" disabled={!canWrite || !canIssue} onClick={() => void handleIssue()}>
-          <Printer className="h-4 w-4 mr-1" />
-          {kind === "solicitacao_credencial" ? "Registrar Solicitação" : "Emitir e Imprimir"}
-        </Button>
+        <div className="flex flex-wrap gap-2">
+          <Button size="sm" disabled={!canWrite || !canIssue} onClick={() => void handleIssue()}>
+            <Printer className="h-4 w-4 mr-1" />
+            {kind === "solicitacao_credencial" ? "Registrar Solicitação" : "Emitir e Imprimir"}
+          </Button>
+          <Button size="sm" variant="outline" onClick={resetForm}>
+            <RotateCcw className="h-4 w-4 mr-1" /> Nova emissão
+          </Button>
+        </div>
       </div>
 
       <div className="bg-card border border-border rounded-lg p-4">
