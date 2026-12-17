@@ -1,5 +1,5 @@
-import { useMemo, useState } from "react";
-import { Download, Printer, Tags } from "lucide-react";
+import { useDeferredValue, useMemo, useState } from "react";
+import { Download, Printer, RotateCcw, Tags } from "lucide-react";
 import {
   Bar,
   BarChart,
@@ -33,11 +33,15 @@ import { useChurchSecretariat } from "../useChurchSecretariatStore";
 import {
   buildCsvDocument,
   buildPrintableLabelsHtml,
+  buildPrintableResumedMemberRecordsHtml,
   computeSecretariatReport,
   escapeHtmlSec,
+  filterMembersForReport,
   PEOPLE_REPORT_TEMPLATES,
   SecretariatReportFilters,
 } from "../secretariatEngine";
+import { MemberPhoto, resolveMemberPhotoUrl } from "../MemberPhoto";
+import { useToast } from "@/hooks/use-toast";
 import { SecretariatReportNumber } from "../secretariatTypes";
 
 const MONTH_OPTIONS = [
@@ -72,10 +76,9 @@ function downloadText(fileName: string, content: string, mime: string) {
  * Secretaria / Relatórios — todos os 25 relatórios do Membros Web com filtros,
  * pré-visualização, impressão (PDF via navegador) e exportação CSV/XLS (com neutralização de fórmulas).
  */
-export function SecretariatReportTab({ reportNumber }: { reportNumber: SecretariatReportNumber }) {
-  const { store, units, clientName, congregationOptions } = useChurchSecretariat();
+const defaultReportFilters = (reportNumber: SecretariatReportNumber): SecretariatReportFilters => {
   const now = new Date();
-  const [filters, setFilters] = useState<SecretariatReportFilters>({
+  return {
     congregation: "TODAS",
     status: reportNumber === 7 ? "Ativos" : "TODOS",
     role: "TODOS",
@@ -83,12 +86,35 @@ export function SecretariatReportTab({ reportNumber }: { reportNumber: Secretari
     month: String(now.getMonth() + 1).padStart(2, "0"),
     year: String(now.getFullYear()),
     peopleTemplate: PEOPLE_REPORT_TEMPLATES[0],
-  });
+  };
+};
 
-  const result = useMemo(
-    () => computeSecretariatReport(reportNumber, store, units, filters),
-    [reportNumber, store, units, filters]
+export function SecretariatReportTab({ reportNumber }: { reportNumber: SecretariatReportNumber }) {
+  const { store, units, clientName, congregationOptions } = useChurchSecretariat();
+  const { toast } = useToast();
+  const now = new Date();
+  const [filters, setFilters] = useState<SecretariatReportFilters>(() =>
+    defaultReportFilters(reportNumber)
   );
+  const [printingFichas, setPrintingFichas] = useState(false);
+
+  // O cálculo pesado roda sobre a cópia adiada dos filtros: digitar e limpar
+  // a pesquisa nunca trava a tela esperando o relatório inteiro recalcular.
+  const deferredFilters = useDeferredValue(filters);
+  const result = useMemo(
+    () => computeSecretariatReport(reportNumber, store, units, deferredFilters),
+    [reportNumber, store, units, deferredFilters]
+  );
+
+  const isResumedRecord =
+    reportNumber === 7 && deferredFilters.peopleTemplate === "Ficha Cadastral Resumida";
+  const resumedMembers = useMemo(
+    () => (isResumedRecord ? filterMembersForReport(store.members, deferredFilters) : []),
+    [isResumedRecord, store.members, deferredFilters]
+  );
+
+  /** Nova pesquisa: volta aos filtros iniciais sem recarregar a página. */
+  const resetSearch = () => setFilters(defaultReportFilters(reportNumber));
 
   const usesMemberFilters = ![1, 2, 3, 11, 15, 18, 19, 20, 22].includes(reportNumber);
   const usesMonth = [4, 6].includes(reportNumber);
@@ -97,7 +123,46 @@ export function SecretariatReportTab({ reportNumber }: { reportNumber: Secretari
   const usesCongregation = reportNumber !== 20 && reportNumber !== 22;
   const roles = store.auxCatalogs.cargosEclesiasticos.map((r) => r.name);
 
+  const handlePrintResumedRecords = async () => {
+    if (resumedMembers.length === 0) {
+      toast({ title: "Nenhuma pessoa para os filtros selecionados" });
+      return;
+    }
+    setPrintingFichas(true);
+    try {
+      const records: Array<{ member: (typeof resumedMembers)[number]; photoUrl: string | null }> = [];
+      for (let i = 0; i < resumedMembers.length; i += 20) {
+        const batch = resumedMembers.slice(i, i + 20);
+        const urls = await Promise.all(
+          batch.map((m) =>
+            m.photoPath ? resolveMemberPhotoUrl(m.photoPath).catch(() => null) : Promise.resolve(null)
+          )
+        );
+        batch.forEach((member, j) => records.push({ member, photoUrl: urls[j] }));
+      }
+      const w = window.open("", "_blank");
+      if (!w) {
+        toast({
+          title: "Janela bloqueada pelo navegador",
+          description: "Permita janelas pop-up para gerar as fichas em PDF.",
+          variant: "destructive",
+        });
+        return;
+      }
+      w.document.write(
+        buildPrintableResumedMemberRecordsHtml({ churchName: clientName, records })
+      );
+      w.document.close();
+    } finally {
+      setPrintingFichas(false);
+    }
+  };
+
   const handlePrint = () => {
+    if (isResumedRecord) {
+      void handlePrintResumedRecords();
+      return;
+    }
     const head = result.columns.map((c) => `<th>${escapeHtmlSec(c)}</th>`).join("");
     const body = result.rows
       .map((r) => `<tr>${r.map((c) => `<td>${escapeHtmlSec(c)}</td>`).join("")}</tr>`)
@@ -144,6 +209,9 @@ table{width:100%;border-collapse:collapse;font-size:11px}th,td{border:1px solid 
             <p className="text-xs text-muted-foreground">{result.subtitle}</p>
           </div>
           <div className="flex flex-wrap gap-2">
+            <Button size="sm" variant="outline" onClick={resetSearch}>
+              <RotateCcw className="h-4 w-4 mr-1" /> Nova pesquisa
+            </Button>
             {result.labelsData && (
               <Button size="sm" variant="outline" onClick={handleLabels}>
                 <Tags className="h-4 w-4 mr-1" /> Imprimir Etiquetas
@@ -152,8 +220,9 @@ table{width:100%;border-collapse:collapse;font-size:11px}th,td{border:1px solid 
             <Button size="sm" variant="outline" onClick={handleCsv}>
               <Download className="h-4 w-4 mr-1" /> XLS / CSV
             </Button>
-            <Button size="sm" onClick={handlePrint}>
-              <Printer className="h-4 w-4 mr-1" /> Imprimir / PDF
+            <Button size="sm" onClick={handlePrint} disabled={printingFichas}>
+              <Printer className="h-4 w-4 mr-1" />
+              {printingFichas ? "Gerando fichas..." : "Imprimir / PDF"}
             </Button>
           </div>
         </div>
@@ -366,6 +435,48 @@ table{width:100%;border-collapse:collapse;font-size:11px}th,td{border:1px solid 
         </div>
       )}
 
+      {isResumedRecord ? (
+        <div className="bg-card border border-border rounded-lg p-3 space-y-3">
+          <p className="text-xs text-muted-foreground">
+            Pré-visualização das fichas resumidas com foto ({resumedMembers.length.toLocaleString("pt-BR")} pessoa(s)).
+            Use Imprimir / PDF para gerar todas.
+          </p>
+          <div className="grid gap-3 md:grid-cols-2 max-h-[560px] overflow-auto">
+            {resumedMembers.slice(0, 24).map((m) => (
+              <div key={m.id} className="flex gap-3 border border-border rounded-lg p-3">
+                <MemberPhoto path={m.photoPath} name={m.name} className="h-24 w-[72px]" />
+                <div className="text-xs space-y-1 min-w-0">
+                  <div className="text-sm font-medium truncate">
+                    {m.matricula ? `#${m.matricula} · ` : ""}
+                    {m.name}
+                  </div>
+                  <div className="text-muted-foreground">
+                    {m.congregation}
+                    {m.role ? ` • ${m.role}` : ""} • {m.status}
+                  </div>
+                  <div className="text-muted-foreground">
+                    {m.phone || "Sem telefone"}
+                    {m.birthDate ? ` • Nasc. ${m.birthDate.split("-").reverse().join("/")}` : ""}
+                  </div>
+                  <div className="text-muted-foreground truncate">
+                    {[m.address, m.neighborhood, m.city].filter(Boolean).join(" — ") || "Sem endereço"}
+                  </div>
+                </div>
+              </div>
+            ))}
+            {resumedMembers.length === 0 && (
+              <p className="text-xs text-muted-foreground py-6 text-center md:col-span-2">
+                Nenhuma pessoa para os filtros selecionados.
+              </p>
+            )}
+          </div>
+          {resumedMembers.length > 24 && (
+            <p className="text-[11px] text-muted-foreground">
+              Mostrando 24 de {resumedMembers.length.toLocaleString("pt-BR")} fichas na pré-visualização; a impressão inclui todas.
+            </p>
+          )}
+        </div>
+      ) : (
       <div className="bg-card border border-border rounded-lg p-2">
         <div className="max-h-[520px] overflow-auto">
           <Table>
@@ -404,6 +515,7 @@ table{width:100%;border-collapse:collapse;font-size:11px}th,td{border:1px solid 
           </p>
         )}
       </div>
+      )}
     </div>
   );
 }
