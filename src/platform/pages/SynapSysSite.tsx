@@ -61,15 +61,15 @@ const NAV_ITEMS: Array<{ id: NavSectionId; label: string }> = [
 const WORKFLOW_STEPS = [
   {
     number: "01",
-    title: "Link Exclusivo & Login Inteligente",
+    title: "Acesso personalizado para sua organização",
     subtitle: "Cada instituição tem sua própria porta de entrada.",
     description:
-      "Entregue um endereço personalizado para cada cliente (ex.: /c/ad-madureira). Ao autenticar pelo link direto ou pelo site SynapSys, o sistema identifica o usuário e carrega somente o contrato e as áreas liberadas.",
+      "Acesse o sistema por um endereço com o nome da sua organização. Sua equipe encontra as áreas de trabalho em um só lugar, com a identidade da sua igreja ou empresa.",
     tag: "Acesso Unificado",
   },
   {
     number: "02",
-    title: "Permissões Granulares por Área",
+    title: "Cada equipe com o acesso certo",
     subtitle: "Um único login, cada equipe vê apenas o que precisa.",
     description:
       "Defina por usuário quais módulos ficam visíveis (EBD, Tesouraria, Secretaria, Estoque, PDV) e o nível interno em cada área — sem segundo login para abrir o painel administrativo.",
@@ -78,9 +78,9 @@ const WORKFLOW_STEPS = [
   {
     number: "03",
     title: "Secretaria com Matrícula Permanente",
-    subtitle: "Histórico preservado mesmo em bases com +16.000 cadastros.",
+    subtitle: "Cadastros organizados e histórico preservado.",
     description:
-      "Matrículas sequenciais que nunca resetam, ficha completa com vínculo conjugal, controle de congregações e listas de seleção editáveis salvas direto no banco de dados.",
+      "Mantenha a matrícula e o histórico de cada membro, reúna os dados da família e organize os cadastros por congregação, com cargos e situações ajustáveis à sua rotina.",
     tag: "Secretaria Eclesiástica",
   },
   {
@@ -105,8 +105,8 @@ const PRODUCT_HIGHLIGHTS: Record<ModuleId, string[]> = {
     "Conferência por responsável, turno, conta e data",
   ],
   igreja_secretaria: [
-    "Matrícula sequencial permanente que nunca é resetada",
-    "Ficha completa com cônjuge e listas editáveis no banco",
+    "Matrícula permanente para acompanhar cada membro",
+    "Ficha completa com vínculos familiares e cargos personalizáveis",
     "Emissão de cartas/documentos e agenda ministerial",
   ],
   igreja_cantina: [
@@ -132,7 +132,7 @@ const PRODUCT_HIGHLIGHTS: Record<ModuleId, string[]> = {
   comercio_tesouraria: [
     "Fluxo de caixa diário e conciliação bancária",
     "Contas a pagar e receber por centro de custo",
-    "Visão gerencial isolada por contrato",
+    "Visão gerencial das finanças da sua organização",
   ],
   comercio_secretaria: [
     "Gestão de documentos e cadastros corporativos",
@@ -147,7 +147,7 @@ const PRODUCT_HIGHLIGHTS: Record<ModuleId, string[]> = {
   comercio_rh: [
     "Cadastro de equipe, cargos e departamentos",
     "Organização de escalas e vínculos internos",
-    "Dados isolados por empresa contratante",
+    "Informações da equipe organizadas em um só lugar",
   ],
   comercio_pdv: [
     "Registro ágil de vendas e pedidos diários",
@@ -181,48 +181,6 @@ function MODULE_ICON(id: ModuleId) {
   }
 }
 
-function AnimatedStat({
-  target,
-  suffix = "",
-  label,
-  detail,
-  active,
-}: {
-  target: number;
-  suffix?: string;
-  label: string;
-  detail: string;
-  active: boolean;
-}) {
-  const [val, setVal] = useState(0);
-
-  useEffect(() => {
-    if (!active) return;
-    let raf = 0;
-    const duration = 900;
-    const start = performance.now();
-    const tick = (now: number) => {
-      const progress = Math.min(1, (now - start) / duration);
-      const eased = 1 - Math.pow(1 - progress, 3);
-      setVal(Math.round(target * eased));
-      if (progress < 1) raf = requestAnimationFrame(tick);
-    };
-    raf = requestAnimationFrame(tick);
-    return () => cancelAnimationFrame(raf);
-  }, [active, target]);
-
-  return (
-    <div className="rounded-xl border border-border bg-card/80 p-5 transition-all hover:border-primary/50 hover:-translate-y-0.5">
-      <div className="text-3xl font-bold text-primary">
-        {val}
-        {suffix}
-      </div>
-      <div className="text-sm font-semibold text-foreground mt-1">{label}</div>
-      <p className="text-xs text-muted-foreground mt-1">{detail}</p>
-    </div>
-  );
-}
-
 export const SynapSysSite = () => {
   const role = useUserRole();
   const { toast } = useToast();
@@ -241,10 +199,6 @@ export const SynapSysSite = () => {
   // Scroll-linked workflow step state
   const [activeStep, setActiveStep] = useState(0);
   const stepRefs = useRef<Array<HTMLDivElement | null>>([]);
-
-  // Quem Somos reveal/count-up state
-  const [aboutVisible, setAboutVisible] = useState(false);
-  const aboutRef = useRef<HTMLElement | null>(null);
 
   // Produtos filter & selection state
   const [productFilter, setProductFilter] = useState<"all" | ProjectSegment>("all");
@@ -314,22 +268,6 @@ export const SynapSysSite = () => {
       { rootMargin: "-38% 0px -42% 0px", threshold: 0.2 }
     );
     nodes.forEach((n) => observer.observe(n));
-    return () => observer.disconnect();
-  }, []);
-
-  // Trigger Quem Somos animated counters once visible
-  useEffect(() => {
-    const el = aboutRef.current;
-    if (!el) return;
-    const observer = new IntersectionObserver(
-      (entries) => {
-        if (entries.some((e) => e.isIntersecting)) {
-          setAboutVisible(true);
-        }
-      },
-      { threshold: 0.2 }
-    );
-    observer.observe(el);
     return () => observer.disconnect();
   }, []);
 
@@ -537,13 +475,13 @@ export const SynapSysSite = () => {
             <h1 className="text-3xl sm:text-5xl font-bold leading-tight text-foreground">
               Gestão sob medida com{" "}
               <span className="text-primary">inteligência operacional</span> e
-              acesso isolado por contrato.
+              mais clareza para decidir.
             </h1>
 
             <p className="text-base sm:text-lg text-muted-foreground leading-relaxed max-w-xl">
               O <strong>SynapSys</strong> reúne Escola Bíblica Dominical, Tesouraria com
               recibo térmico, Secretaria com matrícula permanente e módulos empresariais
-              em ambientes exclusivos, seguros e configuráveis sem perder sua identidade.
+              para organizar sua rotina, acompanhar resultados e facilitar o trabalho da sua equipe.
             </p>
 
             <div className="flex flex-wrap gap-3 pt-1">
@@ -874,7 +812,7 @@ export const SynapSysSite = () => {
                 {activeStep === 0 && (
                   <div className="space-y-3 text-sm">
                     <div className="rounded-lg border border-border bg-background/70 p-3.5">
-                      <div className="text-xs text-muted-foreground">Link do contrato</div>
+                      <div className="text-xs text-muted-foreground">Endereço da sua organização</div>
                       <code className="text-xs font-mono text-primary break-all">
                         https://synapsys-group.lovable.app/c/ad-madureira
                       </code>
@@ -884,7 +822,7 @@ export const SynapSysSite = () => {
                         <ShieldCheck className="h-4 w-4 text-primary" /> Login único na entrada
                       </div>
                       <p className="text-xs text-muted-foreground">
-                        Quem entra pelo link do contrato ou pelo botão Login do site cai diretamente no seu ambiente autenticado.
+                        Entre pelo endereço da sua organização ou pelo botão Login e acesse suas áreas de trabalho com o mesmo e-mail e senha.
                       </p>
                     </div>
                   </div>
@@ -931,13 +869,13 @@ export const SynapSysSite = () => {
                         <Badge>Ativo</Badge>
                       </div>
                       <div className="text-muted-foreground">
-                        Cônjuge vinculado: #3685 • Congregação: Igreja Sede • Listas de cargos e situações editáveis diretamente no banco.
+                        Cônjuge vinculado: #3685 • Congregação: Igreja Sede • Cargos e situações ajustáveis à rotina da igreja.
                       </div>
                     </div>
                     <div className="rounded-lg border border-border bg-background/70 p-3.5 flex items-center gap-2 text-muted-foreground">
                       <Database className="h-4 w-4 text-primary shrink-0" />
                       <span>
-                        Todas as opções de caixas de seleção são adicionadas, editadas e removidas com persistência no Supabase.
+                        Personalize as opções de cadastro para que sua equipe use os mesmos cargos e situações, sem depender de planilhas separadas.
                       </span>
                     </div>
                   </div>
@@ -983,7 +921,6 @@ export const SynapSysSite = () => {
       {/* SECTION 2: QUEM SOMOS */}
       <section
         id="quem-somos"
-        ref={aboutRef}
         className="py-20 border-t border-border/60"
       >
         <div className="container mx-auto px-4 sm:px-6 space-y-12">
@@ -993,44 +930,30 @@ export const SynapSysSite = () => {
                 Quem Somos
               </p>
               <h2 className="text-2xl sm:text-4xl font-bold">
-                Engenharia de software para quem precisa de controle real, não de planilhas soltas
+                Menos planilhas soltas. Mais organização para sua equipe.
               </h2>
               <p className="text-muted-foreground leading-relaxed">
                 A <strong>SynapSys — Sistemas &amp; Inteligência</strong> desenvolve soluções modulares de gestão em nuvem para{" "}
                 <strong>Igrejas &amp; Ministérios</strong> e <strong>Comércio &amp; Empresas</strong>.
               </p>
               <p className="text-muted-foreground leading-relaxed">
-                Nossa arquitetura foi projetada para crescer com cada cliente: cada contrato possui identidade, link dedicado, controle de acessos por equipe e base de dados isolada no Supabase com segurança em nível de linha (RLS) — permitindo evoluções e customizações exclusivas sem impactar outros clientes.
+                Reúna cadastros, finanças e documentos em um só lugar. Escolha as áreas que fazem sentido para sua organização, distribua as responsabilidades da equipe e acompanhe as informações necessárias para tomar decisões com mais clareza.
               </p>
             </div>
 
             <div className="lg:col-span-6 grid grid-cols-1 sm:grid-cols-2 gap-4">
-              <AnimatedStat
-                target={100}
-                suffix="%"
-                label="Isolamento por Contrato"
-                detail="Cada organização opera em ambiente próprio com segurança RLS."
-                active={aboutVisible}
-              />
-              <AnimatedStat
-                target={8}
-                label="Módulos Especializados"
-                detail="Soluções eclesiásticas e empresariais ativáveis por contrato."
-                active={aboutVisible}
-              />
-              <AnimatedStat
-                target={2}
-                label="Verticais Dedicadas"
-                detail="Regras separadas para Igrejas/Ministérios e Comércio."
-                active={aboutVisible}
-              />
-              <AnimatedStat
-                target={80}
-                suffix="mm"
-                label="Cupom Térmico Nativo"
-                detail="Recibos prontos para bobinas estreitas de 58mm e 80mm."
-                active={aboutVisible}
-              />
+              {[
+                { icon: Users, title: "Equipe organizada", detail: "Cada pessoa acessa as áreas necessárias para suas responsabilidades." },
+                { icon: Layers, title: "Gestão sob medida", detail: "Escolha as soluções que atendem à rotina da sua igreja ou empresa." },
+                { icon: FileCheck2, title: "Informações reunidas", detail: "Consulte cadastros, documentos e registros sem procurar em planilhas separadas." },
+                { icon: Landmark, title: "Clareza nas finanças", detail: "Acompanhe lançamentos, confira valores e emita recibos para sua organização." },
+              ].map(({ icon: Icon, title, detail }) => (
+                <div key={title} className="rounded-xl border border-border bg-card/80 p-5 transition-all hover:border-primary/50 hover:-translate-y-0.5">
+                  <Icon className="h-7 w-7 text-primary" aria-hidden="true" />
+                  <h3 className="text-sm font-semibold text-foreground mt-3">{title}</h3>
+                  <p className="text-xs text-muted-foreground mt-1">{detail}</p>
+                </div>
+              ))}
             </div>
           </div>
         </div>
@@ -1166,7 +1089,7 @@ export const SynapSysSite = () => {
                   Fale com a equipe SynapSys ou acesse sua plataforma
                 </h2>
                 <p className="text-sm text-muted-foreground leading-relaxed">
-                  Precisa implantar um novo contrato, adaptar módulos para a sua igreja/empresa ou tirar dúvidas? Envie sua solicitação ao lado.
+                  Quer organizar a gestão da sua igreja ou empresa? Conte o que sua equipe precisa e solicite uma apresentação das soluções.
                 </p>
               </div>
 
@@ -1178,7 +1101,7 @@ export const SynapSysSite = () => {
                     Já tem uma plataforma no SynapSys?
                   </CardTitle>
                   <CardDescription>
-                    Esqueceu o link direto do seu contrato? Entre pelo login central usando seu e-mail e senha para ser redirecionado automaticamente ao seu sistema.
+                    Esqueceu o endereço do seu sistema? Entre com seu e-mail e senha para acessar a plataforma da sua organização.
                   </CardDescription>
                 </CardHeader>
                 <CardContent>
