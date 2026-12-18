@@ -89,7 +89,15 @@ function emptyMember(category: "membro" | "outro", defaultCongregation: string):
 /**
  * Cadastro de Pessoas — Membros (6 sub-abas) e Pessoas - Outros (5 sub-abas, Matrícula desabilitada)
  */
-export function PeopleRegistryTab({ category = "membro" }: { category?: "membro" | "outro" }) {
+const PENDING_PERSON_KEY = "synapsys-pending-person";
+
+export function PeopleRegistryTab({
+  category = "membro",
+  onOpenScreen,
+}: {
+  category?: "membro" | "outro";
+  onOpenScreen?: (screenId: string) => void;
+}) {
   const { store, congregationOptions, canWrite, saveMember, deleteMember, contractId } = useChurchSecretariat();
   const { toast } = useToast();
   const isOutro = category === "outro";
@@ -155,6 +163,49 @@ export function PeopleRegistryTab({ category = "membro" }: { category?: "membro"
     const clamped = Math.min(Math.max(0, idx), scopedMembers.length - 1);
     openMember(scopedMembers[clamped]);
   };
+
+  // Matrícula exata de pessoa da outra categoria (Membros x Outros):
+  // a busca avisa onde ela está em vez de responder "não encontrado".
+  const otherCategoryMatch = useMemo(() => {
+    const digits = (quickQuery || search).replace(/\D/g, "");
+    if (!digits) return null;
+    const n = Number(digits);
+    const m = store.members.find((x) => x.matricula === n);
+    if (!m) return null;
+    const isOther = isOutro ? m.personCategory !== "outro" : m.personCategory === "outro";
+    return isOther ? m : null;
+  }, [quickQuery, search, store.members, isOutro]);
+
+  const openOtherCategoryFicha = () => {
+    if (!otherCategoryMatch) return;
+    try {
+      sessionStorage.setItem(
+        PENDING_PERSON_KEY,
+        JSON.stringify({ matricula: otherCategoryMatch.matricula, category: isOutro ? "membro" : "outro" })
+      );
+    } catch {
+      // sem sessionStorage, a aba abre e a pessoa busca de novo
+    }
+    onOpenScreen?.(isOutro ? "sec-pessoas" : "sec-pessoas-outros");
+  };
+
+  // Chegou de um salto entre categorias: abre a ficha da pessoa direto.
+  useEffect(() => {
+    try {
+      const raw = sessionStorage.getItem(PENDING_PERSON_KEY);
+      if (!raw) return;
+      const pending = JSON.parse(raw) as { matricula?: number; category?: string };
+      if (pending.category !== category || pending.matricula == null) return;
+      const m = scopedMembers.find((x) => x.matricula === pending.matricula);
+      if (m) {
+        sessionStorage.removeItem(PENDING_PERSON_KEY);
+        openMember(m);
+      }
+    } catch {
+      // ignora marcador inválido
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [scopedMembers, category]);
 
   const clearSelection = () => {
     setSelectedId(null);
@@ -351,6 +402,19 @@ export function PeopleRegistryTab({ category = "membro" }: { category?: "membro"
             Buscar
           </Button>
         </form>
+      )}
+
+      {otherCategoryMatch && (
+        <div className="mx-3 mt-2 rounded-md border border-amber-300 bg-amber-50 px-3 py-2 text-xs flex flex-wrap items-center gap-2">
+          <span>
+            A matrícula <strong>#{otherCategoryMatch.matricula}</strong> é de{" "}
+            <strong>{otherCategoryMatch.name}</strong>, cadastrado(a) no{" "}
+            {isOutro ? "Cadastro de Membros" : "Cadastro de Outros"}.
+          </span>
+          <Button type="button" size="sm" variant="outline" onClick={openOtherCategoryFicha}>
+            Abrir a ficha
+          </Button>
+        </div>
       )}
 
       <div className="flex flex-wrap items-center gap-1 px-3 pt-2 border-b border-border bg-muted/40">
