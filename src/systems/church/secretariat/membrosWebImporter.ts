@@ -35,6 +35,25 @@ export interface ParsedMembrosWebRow {
   notes?: string;
 }
 
+export type MembrosWebMemberField = keyof ParsedMembrosWebRow;
+
+export interface MembrosWebColumnAudit {
+  header: string;
+  field: MembrosWebMemberField | null;
+  fieldLabel: string;
+  nonEmptyRows: number;
+}
+
+export interface ParseMembrosWebMembersResult {
+  delimiter: string;
+  headers: string[];
+  rows: ParsedMembrosWebRow[];
+  skippedRows: number;
+  columnAudits: MembrosWebColumnAudit[];
+  blockingProblems: string[];
+  warnings: string[];
+}
+
 export interface ParsedChurchesRow {
   code: string;
   name: string;
@@ -106,6 +125,45 @@ function normalizeHeaderKey(raw: string): string {
     .toLowerCase()
     .replace(/[^a-z0-9]/g, "");
 }
+
+const MEMBER_FIELD_DEFINITIONS: Array<{
+  field: MembrosWebMemberField;
+  label: string;
+  aliases: string[];
+}> = [
+  { field: "matricula", label: "Matrícula", aliases: ["id", "matricula", "cod", "codigo", "matriculadapessoa"] },
+  { field: "name", label: "Nome", aliases: ["nome", "name", "nomedapessoa", "pessoa", "membro"] },
+  { field: "phone", label: "Telefone", aliases: ["fone", "telefone", "celular", "whatsapp", "contato"] },
+  { field: "birthDate", label: "Data de nascimento", aliases: ["dtnascimento", "datanascimento", "nascimento", "dtnasc"] },
+  { field: "congregation", label: "Igreja / congregação", aliases: ["igreja", "congregacao", "unidade", "nomeigreja"] },
+  { field: "role", label: "Cargo", aliases: ["cargo", "cargoeclesiastico", "funcao"] },
+  { field: "address", label: "Endereço", aliases: ["endereco", "logradouro", "rua"] },
+  { field: "neighborhood", label: "Bairro", aliases: ["bairro"] },
+  { field: "city", label: "Cidade", aliases: ["cidade", "municipio"] },
+  { field: "state", label: "UF", aliases: ["estado", "uf"] },
+  { field: "cep", label: "CEP", aliases: ["cep"] },
+  { field: "cpf", label: "CPF", aliases: ["cpf", "documento", "cpfcnpj"] },
+  { field: "rg", label: "RG / identidade", aliases: ["identidade", "rg"] },
+  { field: "email", label: "E-mail", aliases: ["email", "correioeletronico"] },
+  { field: "maritalStatus", label: "Estado civil", aliases: ["estadocivil", "civil"] },
+  { field: "memberSince", label: "Data de cadastro / admissão", aliases: ["dtcadastro", "datacadastro", "dtadmissao", "admissao"] },
+  { field: "baptismDate", label: "Data de batismo", aliases: ["dtbatismo", "databatismo", "batismo"] },
+  { field: "marriageDate", label: "Data de casamento", aliases: ["dtcasamento", "datacasamento", "casamento"] },
+  { field: "spouseName", label: "Cônjuge", aliases: ["conjuge", "esposo", "esposa"] },
+  { field: "profession", label: "Profissão", aliases: ["profissao", "ocupacao"] },
+  { field: "gender", label: "Sexo", aliases: ["sexo", "genero"] },
+  { field: "status", label: "Situação do membro", aliases: ["situacao", "status", "situacaodomembro"] },
+  { field: "educationLevel", label: "Escolaridade", aliases: ["graudeinstrucao", "escolaridade", "instrucao"] },
+  { field: "fatherName", label: "Nome do pai", aliases: ["pai", "nomepai", "nomedopai"] },
+  { field: "motherName", label: "Nome da mãe", aliases: ["mae", "nomemae", "nomedamae"] },
+  { field: "personType", label: "Tipo de pessoa", aliases: ["tipopessoa", "tipodepessoa", "tipo"] },
+  { field: "notes", label: "Observações", aliases: ["observacao", "observacoes", "historico"] },
+];
+
+const MEMBER_FIELD_BY_ALIAS = new Map<string, (typeof MEMBER_FIELD_DEFINITIONS)[number]>();
+MEMBER_FIELD_DEFINITIONS.forEach((definition) => {
+  definition.aliases.forEach((alias) => MEMBER_FIELD_BY_ALIAS.set(alias, definition));
+});
 
 export function detectCsvDelimiter(headerLine: string): string {
   const semi = (headerLine.match(/;/g) || []).length;
@@ -179,7 +237,16 @@ export function parseCsvMatrix(text: string): { delimiter: string; headers: stri
 
   let matrix = parseCsvCells(clean, delimiter, true);
   if (matrix.some((r) => r.some((c) => c.length > MAX_SANE_CELL_LENGTH))) {
-    matrix = parseCsvCells(clean, delimiter, false);
+    // Uma aspa sem fechamento não pode desativar as aspas válidas do arquivo inteiro.
+    // Recupera cada linha isoladamente e só ignora as aspas da linha realmente quebrada.
+    const expectedColumns = parseCsvCells(firstLine, delimiter, false)[0]?.length ?? 0;
+    matrix = clean.split("\n").flatMap((line) => {
+      const quoted = parseCsvCells(line, delimiter, true)[0];
+      if (!quoted) return [];
+      if (quoted.length === expectedColumns) return [quoted];
+      const withoutQuotes = parseCsvCells(line, delimiter, false)[0];
+      return [withoutQuotes && withoutQuotes.length === expectedColumns ? withoutQuotes : quoted];
+    });
   }
 
   if (matrix.length === 0) {
@@ -193,20 +260,34 @@ export function parseFlexibleBrDate(raw: string | undefined): string | undefined
   if (!raw) return undefined;
   const s = raw.trim().split(" ")[0];
   if (!s) return undefined;
-  if (/^\d{4}-\d{2}-\d{2}$/.test(s)) return s;
-  const m = s.match(/^(\d{1,2})[/.-](\d{1,2})[/.-](\d{2,4})$/);
-  if (!m) return undefined;
-  const dd = m[1].padStart(2, "0");
-  const mm = m[2].padStart(2, "0");
-  let yyyy = m[3];
-  if (yyyy.length === 2) {
-    const n = Number(yyyy);
-    yyyy = n >= 30 ? `19${yyyy}` : `20${yyyy}`;
+
+  let dd: string;
+  let mm: string;
+  let yyyy: string;
+  const iso = s.match(/^(\d{4})-(\d{2})-(\d{2})$/);
+  const br = s.match(/^(\d{1,2})[/.-](\d{1,2})[/.-](\d{2,4})$/);
+  if (iso) {
+    yyyy = iso[1];
+    mm = iso[2];
+    dd = iso[3];
+  } else if (br) {
+    dd = br[1].padStart(2, "0");
+    mm = br[2].padStart(2, "0");
+    yyyy = br[3];
+    if (yyyy.length === 2) {
+      const n = Number(yyyy);
+      yyyy = n >= 30 ? `19${yyyy}` : `20${yyyy}`;
+    }
+  } else {
+    return undefined;
   }
+
   const day = Number(dd);
   const mon = Number(mm);
   const yr = Number(yyyy);
-  if (mon < 1 || mon > 12 || day < 1 || day > 31 || yr < 1880 || yr > 2100) return undefined;
+  if (mon < 1 || mon > 12 || day < 1 || yr < 1880 || yr > 2100) return undefined;
+  const lastDay = new Date(Date.UTC(yr, mon, 0)).getUTCDate();
+  if (day > lastDay) return undefined;
   return `${yyyy}-${mm}-${dd}`;
 }
 
@@ -227,88 +308,186 @@ function cleanTextValue(raw: string | undefined): string | undefined {
   return v;
 }
 
-export function parseMembrosWebMembersCsv(text: string): {
-  delimiter: string;
-  headers: string[];
-  rows: ParsedMembrosWebRow[];
-  skippedRows: number;
-} {
+export function parseMembrosWebMembersCsv(text: string): ParseMembrosWebMembersResult {
   const { delimiter, headers, rows } = parseCsvMatrix(text);
   if (headers.length === 0) {
-    return { delimiter, headers: [], rows: [], skippedRows: 0 };
+    return {
+      delimiter,
+      headers: [],
+      rows: [],
+      skippedRows: 0,
+      columnAudits: [],
+      blockingProblems: ["O arquivo não possui cabeçalho."],
+      warnings: [],
+    };
   }
 
   const colIndex = new Map<string, number>();
-  headers.forEach((h, i) => {
-    colIndex.set(normalizeHeaderKey(h), i);
+  const columnAudits: MembrosWebColumnAudit[] = headers.map((header, index) => {
+    const normalized = normalizeHeaderKey(header);
+    colIndex.set(normalized, index);
+    const definition = MEMBER_FIELD_BY_ALIAS.get(normalized);
+    return {
+      header,
+      field: definition?.field ?? null,
+      fieldLabel: definition?.label ?? "Não importada",
+      nonEmptyRows: 0,
+    };
   });
 
-  const pick = (r: string[], aliases: string[]): string | undefined => {
-    for (const a of aliases) {
-      const idx = colIndex.get(a);
-      if (idx !== undefined && r[idx] !== undefined && r[idx].trim() !== "") {
-        return r[idx].trim();
-      }
+  const columnsByField = new Map<MembrosWebMemberField, string[]>();
+  columnAudits.forEach((audit) => {
+    if (!audit.field) return;
+    const columns = columnsByField.get(audit.field) ?? [];
+    columns.push(audit.header);
+    columnsByField.set(audit.field, columns);
+  });
+
+  const pick = (r: string[], field: MembrosWebMemberField): string | undefined => {
+    const definition = MEMBER_FIELD_DEFINITIONS.find((candidate) => candidate.field === field);
+    for (const alias of definition?.aliases ?? []) {
+      const idx = colIndex.get(alias);
+      if (idx !== undefined && r[idx] !== undefined && r[idx].trim() !== "") return r[idx].trim();
     }
     return undefined;
   };
 
+  type Issue = { count: number; examples: number[] };
+  const issue = (): Issue => ({ count: 0, examples: [] });
+  const track = (target: Issue, recordNumber: number) => {
+    target.count++;
+    if (target.examples.length < 5) target.examples.push(recordNumber);
+  };
+  const describe = (label: string, target: Issue) =>
+    `${label}: ${target.count} registro(s)${target.examples.length ? ` (ex.: registros ${target.examples.join(", ")})` : ""}.`;
+
+  const invalidMatriculas = issue();
+  const extraColumns = issue();
+  const duplicateMatriculas = issue();
+  const missingNames = issue();
+  const missingMatriculas = issue();
+  const invalidDates: Array<{ field: MembrosWebMemberField; label: string; issue: Issue }> = [
+    { field: "birthDate", label: "Data de nascimento inválida", issue: issue() },
+    { field: "memberSince", label: "Data de cadastro inválida", issue: issue() },
+    { field: "baptismDate", label: "Data de batismo inválida", issue: issue() },
+    { field: "marriageDate", label: "Data de casamento inválida", issue: issue() },
+  ];
+  const seenMatriculas = new Set<number>();
+
   const parsed: ParsedMembrosWebRow[] = [];
   let skippedRows = 0;
 
-  for (const r of rows) {
-    const rawName = cleanTextValue(pick(r, ["nome", "name", "nomedapessoa", "pessoa", "membro"]));
-    const rawId = pick(r, ["id", "matricula", "cod", "codigo", "matriculadapessoa"]);
-    const matriculaNum = rawId ? Number(rawId.replace(/\D/g, "")) : NaN;
-    const matricula = Number.isFinite(matriculaNum) && matriculaNum > 0 ? matriculaNum : undefined;
+  for (let rowIndex = 0; rowIndex < rows.length; rowIndex++) {
+    const r = rows[rowIndex];
+    const recordNumber = rowIndex + 1;
+    if (r.length > headers.length) track(extraColumns, recordNumber);
+    columnAudits.forEach((audit, index) => {
+      if (r[index]?.trim()) audit.nonEmptyRows++;
+    });
+
+    const rawName = cleanTextValue(pick(r, "name"));
+    const rawId = pick(r, "matricula");
+    const normalizedId = rawId?.replace(/[.\s]/g, "") ?? "";
+    const matriculaNum = /^\d+$/.test(normalizedId) ? Number(normalizedId) : NaN;
+    const matricula = Number.isSafeInteger(matriculaNum) && matriculaNum > 0 ? matriculaNum : undefined;
+    if (rawId && !matricula) track(invalidMatriculas, recordNumber);
+    if (matricula) {
+      if (seenMatriculas.has(matricula)) track(duplicateMatriculas, recordNumber);
+      seenMatriculas.add(matricula);
+    } else {
+      track(missingMatriculas, recordNumber);
+    }
+    if (!rawName) track(missingNames, recordNumber);
 
     if (!rawName && !matricula) {
       skippedRows++;
       continue;
     }
 
-    const address = cleanTextValue(pick(r, ["endereco", "logradouro", "rua"]));
-    let cep = cleanTextValue(pick(r, ["cep"]));
+    const address = cleanTextValue(pick(r, "address"));
+    let cep = cleanTextValue(pick(r, "cep"));
     if (!cep && address) {
       const cepMatch = address.match(/\b(\d{5}-?\d{3})\b/);
       if (cepMatch) cep = cepMatch[1];
     }
 
+    const dateValue = (field: MembrosWebMemberField): string | undefined => {
+      const raw = cleanTextValue(pick(r, field));
+      const value = parseFlexibleBrDate(raw);
+      if (raw && !value) {
+        const target = invalidDates.find((candidate) => candidate.field === field);
+        if (target) track(target.issue, recordNumber);
+      }
+      return value;
+    };
+
     const item: ParsedMembrosWebRow = {
       matricula,
       name: rawName || `Membro #${matricula}`,
-      phone: cleanTextValue(pick(r, ["fone", "telefone", "celular", "whatsapp", "contato"])),
-      birthDate: parseFlexibleBrDate(pick(r, ["dtnascimento", "datanascimento", "nascimento", "dtnasc"])),
+      phone: cleanTextValue(pick(r, "phone")),
+      birthDate: dateValue("birthDate"),
       // Espaços repetidos no nome da igreja criariam uma congregação duplicada.
-      congregation: cleanTextValue(pick(r, ["igreja", "congregacao", "unidade", "nomeigreja"]))?.replace(/\s+/g, " "),
-      role: cleanTextValue(pick(r, ["cargo", "cargoeclesiastico", "funcao"])),
+      congregation: cleanTextValue(pick(r, "congregation"))?.replace(/\s+/g, " "),
+      role: cleanTextValue(pick(r, "role")),
       address,
-      neighborhood: cleanTextValue(pick(r, ["bairro"])),
-      city: cleanTextValue(pick(r, ["cidade", "municipio"])),
-      state: cleanTextValue(pick(r, ["estado", "uf"])),
+      neighborhood: cleanTextValue(pick(r, "neighborhood")),
+      city: cleanTextValue(pick(r, "city")),
+      state: cleanTextValue(pick(r, "state")),
       cep,
-      cpf: cleanTextValue(pick(r, ["cpf", "documento", "cpfcnpj"])),
-      rg: cleanTextValue(pick(r, ["identidade", "rg"])),
-      email: cleanTextValue(pick(r, ["email", "correioeletronico"])),
-      maritalStatus: cleanTextValue(pick(r, ["estadocivil", "civil"])),
-      memberSince: parseFlexibleBrDate(pick(r, ["dtcadastro", "datacadastro", "dtadmissao", "admissao"])),
-      baptismDate: parseFlexibleBrDate(pick(r, ["dtbatismo", "databatismo", "batismo"])),
-      marriageDate: parseFlexibleBrDate(pick(r, ["dtcasamento", "datacasamento", "casamento"])),
-      spouseName: cleanTextValue(pick(r, ["conjuge", "esposo", "esposa"])),
-      profession: cleanTextValue(pick(r, ["profissao", "ocupacao"])),
-      gender: parseGenderValue(pick(r, ["sexo", "genero"])),
-      status: cleanTextValue(pick(r, ["situacao", "status", "situacaodomembro"])),
-      educationLevel: cleanTextValue(pick(r, ["graudeinstrucao", "escolaridade", "instrucao"])),
-      fatherName: cleanTextValue(pick(r, ["pai", "nomepai", "nomedopai"])),
-      motherName: cleanTextValue(pick(r, ["mae", "nomemae", "nomedamae"])),
-      personType: cleanTextValue(pick(r, ["tipopessoa", "tipodepessoa", "tipo"])),
-      notes: cleanTextValue(pick(r, ["observacao", "observacoes", "historico"])),
+      cpf: cleanTextValue(pick(r, "cpf")),
+      rg: cleanTextValue(pick(r, "rg")),
+      email: cleanTextValue(pick(r, "email")),
+      maritalStatus: cleanTextValue(pick(r, "maritalStatus")),
+      memberSince: dateValue("memberSince"),
+      baptismDate: dateValue("baptismDate"),
+      marriageDate: dateValue("marriageDate"),
+      spouseName: cleanTextValue(pick(r, "spouseName")),
+      profession: cleanTextValue(pick(r, "profession")),
+      gender: parseGenderValue(pick(r, "gender")),
+      status: cleanTextValue(pick(r, "status")),
+      educationLevel: cleanTextValue(pick(r, "educationLevel")),
+      fatherName: cleanTextValue(pick(r, "fatherName")),
+      motherName: cleanTextValue(pick(r, "motherName")),
+      personType: cleanTextValue(pick(r, "personType")),
+      notes: cleanTextValue(pick(r, "notes")),
     };
 
     parsed.push(item);
   }
 
-  return { delimiter, headers, rows: parsed, skippedRows };
+  const blockingProblems: string[] = [];
+  columnsByField.forEach((columns, field) => {
+    if (columns.length > 1) {
+      const label = MEMBER_FIELD_DEFINITIONS.find((definition) => definition.field === field)?.label ?? field;
+      blockingProblems.push(`Mais de uma coluna aponta para ${label}: ${columns.join(", ")}.`);
+    }
+  });
+  if (invalidMatriculas.count) blockingProblems.push(describe("Matrícula inválida", invalidMatriculas));
+  if (extraColumns.count) {
+    blockingProblems.push(describe("Colunas extras; possível deslocamento de dados", extraColumns));
+  }
+  if (duplicateMatriculas.count) blockingProblems.push(describe("Matrícula duplicada no mesmo arquivo", duplicateMatriculas));
+  if (missingNames.count) blockingProblems.push(describe("Nome ausente", missingNames));
+  invalidDates.forEach(({ label, issue: target }) => {
+    if (target.count) blockingProblems.push(describe(label, target));
+  });
+  if (skippedRows) blockingProblems.push(`${skippedRows} registro(s) sem nome e matrícula válidos.`);
+  if (!columnsByField.has("name") && !columnsByField.has("matricula")) {
+    blockingProblems.push("O cabeçalho precisa ter uma coluna de nome ou matrícula reconhecida.");
+  }
+
+  const warnings: string[] = [];
+  if (missingMatriculas.count) {
+    warnings.push(describe("Registros sem matrícula; a mesclagem por CPF será tentada", missingMatriculas));
+  }
+  const ignoredWithValues = columnAudits.filter((audit) => !audit.field && audit.nonEmptyRows > 0);
+  if (ignoredWithValues.length) {
+    warnings.push(
+      `Colunas não importadas: ${ignoredWithValues.map((audit) => audit.header).join(", ")}. Confira se alguma métrica depende delas.`
+    );
+  }
+
+  return { delimiter, headers, rows: parsed, skippedRows, columnAudits, blockingProblems, warnings };
 }
 
 export function parseMembrosWebChurchesCsv(text: string): {
@@ -392,7 +571,7 @@ export function mergeImportedMembersBatch(
   }
 ): MergeMembersBatchResult {
   const defaultCong = options?.defaultCongregation || "Igreja Sede";
-  const defaultStatus = options?.defaultStatus || "Ativo";
+  const defaultStatus = options?.defaultStatus || "Não informado";
   const overwrite = options?.overwriteExistingFields === true;
 
   const byMatricula = new Map<number, number>();

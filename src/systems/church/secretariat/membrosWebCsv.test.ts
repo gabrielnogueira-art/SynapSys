@@ -40,4 +40,69 @@ describe("leitura do CSV do Membros Web", () => {
     assert.equal(merged.members.length, 2);
     assert.equal(merged.createdCount, 2);
   });
+
+  it("mapeia as 12 colunas do relatório principal sem ignorar nenhuma", () => {
+    const result = parseMembrosWebMembersCsv([
+      HEADER,
+      "10;MARIA DA SILVA;(22) 99999-9999;1970-01-01;IGREJA/SEDE;MB;RUA 1;111.111.111-11;123;maria@example.com;Casado(a);2001-01-01",
+    ].join("\n"));
+    assert.deepEqual(result.blockingProblems, []);
+    assert.equal(result.columnAudits.length, 12);
+    assert.equal(result.columnAudits.filter((column) => column.field).length, 12);
+    assert.equal(result.columnAudits.every((column) => column.nonEmptyRows === 1), true);
+    assert.deepEqual(result.columnAudits.slice(0, 6).map((column) => column.field), [
+      "matricula", "name", "phone", "birthDate", "congregation", "role",
+    ]);
+  });
+
+  it("mostra coluna desconhecida como não importada sem trocar os demais campos", () => {
+    const result = parseMembrosWebMembersCsv(`${HEADER};profissao;campo_novo\n10;MARIA;;1970-01-01;IGREJA/SEDE;MB;RUA 1;;;;Casado(a);2001-01-01;ENFERMEIRA;VALOR`);
+    assert.equal(result.rows[0].profession, "ENFERMEIRA");
+    assert.equal(result.columnAudits.at(-1)?.field, null);
+    assert.match(result.warnings.join(" "), /campo_novo/);
+    assert.deepEqual(result.blockingProblems, []);
+  });
+
+  it("bloqueia datas de calendário inexistentes em vez de calcular idade errada", () => {
+    const result = parseMembrosWebMembersCsv(`${HEADER}\n10;MARIA;;2020-02-31;IGREJA/SEDE;MB;RUA 1;;;;Casado(a);2001-01-01`);
+    assert.equal(result.rows[0].birthDate, undefined);
+    assert.match(result.blockingProblems.join(" "), /nascimento inválida/);
+  });
+
+  it("bloqueia matrícula duplicada ou coluna ambígua", () => {
+    const duplicate = parseMembrosWebMembersCsv(`${HEADER}\n10;MARIA;;;;MB;;;;;;\n10;JOANA;;;;MB;;;;;;`);
+    assert.match(duplicate.blockingProblems.join(" "), /Matrícula duplicada/);
+    const ambiguous = parseMembrosWebMembersCsv(`Id;matricula;nome\n10;10;MARIA`);
+    assert.match(ambiguous.blockingProblems.join(" "), /Mais de uma coluna aponta para Matrícula/);
+  });
+
+  it("não marca novos cadastros como ativos quando a planilha não tem situação", () => {
+    const result = parseMembrosWebMembersCsv(`${HEADER}\n10;MARIA;;;;MB;;;;;;`);
+    const merged = mergeImportedMembersBatch([], result.rows);
+    assert.equal(merged.members[0].status, "Não informado");
+    const active = mergeImportedMembersBatch([], result.rows, { defaultStatus: "Ativo" });
+    assert.equal(active.members[0].status, "Ativo");
+  });
+
+  it("mantém a situação de quem já está cadastrado mesmo com outra opção padrão", () => {
+    const result = parseMembrosWebMembersCsv(`${HEADER}\n10;MARIA;;;;MB;;;;;;`);
+    const existing = mergeImportedMembersBatch([], result.rows, { defaultStatus: "Inativo" }).members;
+    const merged = mergeImportedMembersBatch(existing, result.rows, { defaultStatus: "Ativo", overwriteExistingFields: true });
+    assert.equal(merged.members[0].status, "Inativo");
+  });
+
+  it("uma aspa quebrada não desfaz as aspas válidas das outras linhas", () => {
+    const csv = [
+      "Id;nome;endereco",
+      `1;PESSOA COM ASPA QUEBRADA;"${"x".repeat(4001)}`,
+      '2;PESSOA COM ENDERECO;"RUA A; NUMERO 10"',
+    ].join("\n");
+    const result = parseCsvMatrix(csv);
+    assert.equal(result.rows[1][2], "RUA A; NUMERO 10");
+  });
+
+  it("bloqueia qualquer registro com colunas extras e risco de deslocamento", () => {
+    const result = parseMembrosWebMembersCsv("Id;nome\n10;MARIA;VALOR EXTRA");
+    assert.match(result.blockingProblems.join(" "), /Colunas extras/);
+  });
 });

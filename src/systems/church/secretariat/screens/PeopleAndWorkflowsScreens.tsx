@@ -49,6 +49,7 @@ import {
   decodeFileBufferSmart,
   ParsedChurchesRow,
   ParsedMembrosWebRow,
+  ParseMembrosWebMembersResult,
   parseMembrosWebChurchesCsv,
   parseMembrosWebMembersCsv,
 } from "../membrosWebImporter";
@@ -1847,6 +1848,13 @@ export function PeopleMaintenanceTab() {
 /**
  * Importador Determinístico Membros Web (.csv de 7 - Pessoas > XLS - Arquivo + .csv de Igrejas + Preset AD Campos isolado)
  */
+type MemberFileReport = {
+  fileName: string;
+  encoding: string;
+  accepted: boolean;
+  parsed: ParseMembrosWebMembersResult;
+};
+
 export function MembrosWebImporterTab() {
   const { toast } = useToast();
   const {
@@ -1862,7 +1870,8 @@ export function MembrosWebImporterTab() {
 
   const [parsedMembers, setParsedMembers] = useState<ParsedMembrosWebRow[]>([]);
   const [parsedFiles, setParsedFiles] = useState<string[]>([]);
-  const [detectedHeaders, setDetectedHeaders] = useState<string[]>([]);
+  const [memberReports, setMemberReports] = useState<MemberFileReport[]>([]);
+  const [defaultStatus, setDefaultStatus] = useState("Não informado");
   const [congregationFilter, setCongregationFilter] = useState("TODAS");
   const [overwriteExisting, setOverwriteExisting] = useState(false);
   const [autoCreateUnits, setAutoCreateUnits] = useState(true);
@@ -1886,12 +1895,26 @@ export function MembrosWebImporterTab() {
     [parsedMembers, congregationFilter]
   );
 
+  const metricCoverage = useMemo(
+    () => [
+      { label: "Idades e aniversariantes", count: parsedMembers.filter((row) => row.birthDate).length },
+      { label: "Sexo", count: parsedMembers.filter((row) => row.gender).length },
+      { label: "Profissões", count: parsedMembers.filter((row) => row.profession).length },
+      { label: "Estado civil", count: parsedMembers.filter((row) => row.maritalStatus).length },
+      { label: "Telefone", count: parsedMembers.filter((row) => row.phone).length },
+      { label: "E-mail", count: parsedMembers.filter((row) => row.email).length },
+      { label: "Situação no arquivo", count: parsedMembers.filter((row) => row.status).length },
+    ],
+    [parsedMembers]
+  );
+
   const handleMemberFilesUpload = async (files: FileList | null) => {
     if (!files || files.length === 0) return;
     setBinaryWarning(null);
+    setLastResult(null);
     const combined: ParsedMembrosWebRow[] = [...parsedMembers];
     const names: string[] = [...parsedFiles];
-    let headers: string[] = detectedHeaders;
+    const reports: MemberFileReport[] = [...memberReports];
 
     for (const file of Array.from(files)) {
       const buf = await file.arrayBuffer();
@@ -1903,18 +1926,23 @@ export function MembrosWebImporterTab() {
         continue;
       }
       const parsed = parseMembrosWebMembersCsv(dec.text);
-      if (parsed.rows.length === 0) {
-        toast({ variant: "destructive", title: `Nenhuma linha válida encontrada em ${file.name}` });
+      const accepted = parsed.blockingProblems.length === 0 && parsed.rows.length > 0;
+      reports.push({ fileName: file.name, encoding: dec.encoding, accepted, parsed });
+      if (!accepted) {
+        toast({
+          variant: "destructive",
+          title: `Arquivo não carregado: ${file.name}`,
+          description: parsed.blockingProblems[0] ?? "Nenhuma linha válida encontrada.",
+        });
         continue;
       }
-      headers = parsed.headers;
       combined.push(...parsed.rows);
       names.push(`${file.name} (${parsed.rows.length.toLocaleString("pt-BR")} linhas, ${dec.encoding})`);
     }
 
     setParsedMembers(combined);
     setParsedFiles(names);
-    setDetectedHeaders(headers);
+    setMemberReports(reports);
   };
 
   const handleChurchesFileUpload = async (file: File | null) => {
@@ -1938,6 +1966,7 @@ export function MembrosWebImporterTab() {
     const res = await importMembrosWebMembers(rowsToCommit, {
       overwriteExistingFields: overwriteExisting,
       autoCreateMissingUnits: autoCreateUnits,
+      defaultStatus,
     });
     if (res) {
       setLastResult(
@@ -1945,6 +1974,7 @@ export function MembrosWebImporterTab() {
       );
       setParsedMembers([]);
       setParsedFiles([]);
+      setMemberReports([]);
     }
   };
 
@@ -1998,19 +2028,92 @@ export function MembrosWebImporterTab() {
               disabled={!canWrite || saving}
               onChange={(e) => void handleMemberFilesUpload(e.target.files)}
             />
-            {parsedFiles.length > 0 && (
-              <div className="space-y-2 text-xs">
-                <div className="font-medium">Arquivos na fila ({parsedMembers.length.toLocaleString("pt-BR")} linhas):</div>
-                <ul className="list-disc pl-5 text-muted-foreground space-y-0.5">
-                  {parsedFiles.map((f, i) => (
-                    <li key={i}>{f}</li>
-                  ))}
-                </ul>
-                <div className="text-[11px] text-muted-foreground">
-                  Colunas detectadas: {detectedHeaders.join(", ")}
+            {memberReports.length > 0 && (
+              <div className="space-y-3 text-xs">
+                {parsedFiles.length > 0 && (
+                  <>
+                    <div className="font-medium">Arquivos na fila ({parsedMembers.length.toLocaleString("pt-BR")} linhas):</div>
+                    <ul className="list-disc pl-5 text-muted-foreground space-y-0.5">
+                      {parsedFiles.map((f, i) => (
+                        <li key={i}>{f}</li>
+                      ))}
+                    </ul>
+                  </>
+                )}
+
+                <div className="rounded-md border bg-card p-3 space-y-2">
+                  <div className="font-medium">Cobertura das métricas nos arquivos aptos</div>
+                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-1.5">
+                    {metricCoverage.map((metric) => (
+                      <div key={metric.label} className="flex items-center justify-between gap-2 rounded bg-muted/40 px-2 py-1.5">
+                        <span>{metric.label}</span>
+                        <Badge variant={metric.count > 0 ? "secondary" : "outline"}>
+                          {metric.count > 0 ? `${metric.count.toLocaleString("pt-BR")} registros` : "sem dados"}
+                        </Badge>
+                      </div>
+                    ))}
+                  </div>
+                  <p className="text-[11px] text-muted-foreground">
+                    “Sem dados” significa que a planilha não trouxe esse campo; o sistema não inventa a informação.
+                  </p>
                 </div>
 
-                <div className="grid grid-cols-1 sm:grid-cols-2 gap-2 pt-2">
+                {memberReports.map((report, reportIndex) => (
+                  <div key={`${report.fileName}-${reportIndex}`} className="rounded-md border bg-card p-3 space-y-2">
+                    <div className="flex flex-wrap items-center justify-between gap-2">
+                      <strong>{report.fileName}</strong>
+                      <Badge variant={report.accepted ? "secondary" : "destructive"}>
+                        {report.accepted ? "Apto para importar" : "Importação bloqueada"}
+                      </Badge>
+                    </div>
+                    <p className="text-muted-foreground">
+                      {report.parsed.rows.length.toLocaleString("pt-BR")} registros lidos • {report.encoding}
+                    </p>
+                    {report.parsed.blockingProblems.map((problem) => (
+                      <p key={problem} className="text-destructive">{problem}</p>
+                    ))}
+                    {report.parsed.warnings.map((warning) => (
+                      <p key={warning} className="text-amber-700 dark:text-amber-300">{warning}</p>
+                    ))}
+                    <details className="rounded border p-2">
+                      <summary className="cursor-pointer font-medium">Conferir o destino de cada coluna</summary>
+                      <div className="overflow-x-auto mt-2">
+                        <table className="w-full text-left text-[11px]">
+                          <thead><tr className="border-b"><th className="py-1 pr-3">Coluna no arquivo</th><th className="py-1 pr-3">Campo no sistema</th><th className="py-1">Preenchidos</th></tr></thead>
+                          <tbody>
+                            {report.parsed.columnAudits.map((column, columnIndex) => (
+                              <tr key={`${column.header}-${columnIndex}`} className="border-b last:border-0">
+                                <td className="py-1 pr-3">{column.header}</td>
+                                <td className={`py-1 pr-3 ${column.field ? "" : "text-amber-700 dark:text-amber-300"}`}>{column.fieldLabel}</td>
+                                <td className="py-1">{column.nonEmptyRows.toLocaleString("pt-BR")}</td>
+                              </tr>
+                            ))}
+                          </tbody>
+                        </table>
+                      </div>
+                    </details>
+                  </div>
+                ))}
+
+                {parsedMembers.length > 0 && (
+                  <details className="rounded-md border bg-card p-3">
+                    <summary className="cursor-pointer font-medium">Ver amostra dos primeiros 5 registros</summary>
+                    <div className="overflow-x-auto mt-2">
+                      <table className="w-full text-left text-[11px]">
+                        <thead><tr className="border-b"><th className="py-1 pr-3">Matrícula</th><th className="py-1 pr-3">Nome</th><th className="py-1 pr-3">Nascimento</th><th className="py-1 pr-3">Igreja</th><th className="py-1 pr-3">Cargo</th><th className="py-1">Situação</th></tr></thead>
+                        <tbody>
+                          {parsedMembers.slice(0, 5).map((row, index) => (
+                            <tr key={`${row.matricula ?? "sem-matricula"}-${index}`} className="border-b last:border-0">
+                              <td className="py-1 pr-3">{row.matricula ?? "—"}</td><td className="py-1 pr-3">{row.name}</td><td className="py-1 pr-3">{row.birthDate ? formatIsoDateBr(row.birthDate) : "—"}</td><td className="py-1 pr-3">{row.congregation ?? "—"}</td><td className="py-1 pr-3">{row.role ?? "—"}</td><td className="py-1">{row.status ?? defaultStatus}</td>
+                            </tr>
+                          ))}
+                        </tbody>
+                      </table>
+                    </div>
+                  </details>
+                )}
+
+                <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-2 pt-2">
                   <div className="space-y-1">
                     <Label className="text-xs">Filtrar por Congregação</Label>
                     <Select value={congregationFilter} onValueChange={setCongregationFilter}>
@@ -2028,6 +2131,20 @@ export function MembrosWebImporterTab() {
                         ))}
                       </SelectContent>
                     </Select>
+                  </div>
+                  <div className="space-y-1">
+                    <Label className="text-xs">Situação de novos cadastros sem esse dado</Label>
+                    <Select value={defaultStatus} onValueChange={setDefaultStatus}>
+                      <SelectTrigger>
+                        <SelectValue />
+                      </SelectTrigger>
+                      <SelectContent>
+                        <SelectItem value="Não informado">Não informado</SelectItem>
+                        <SelectItem value="Ativo">Ativo</SelectItem>
+                        <SelectItem value="Inativo">Inativo</SelectItem>
+                      </SelectContent>
+                    </Select>
+                    <p className="text-[10px] text-muted-foreground">Não altera quem já está cadastrado.</p>
                   </div>
                   <div className="flex flex-col justify-end gap-1.5">
                     <label className="flex items-center gap-1.5">
@@ -2058,6 +2175,7 @@ export function MembrosWebImporterTab() {
                       onClick={() => {
                         setParsedMembers([]);
                         setParsedFiles([]);
+                        setMemberReports([]);
                       }}
                     >
                       Limpar Fila

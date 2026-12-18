@@ -32,6 +32,8 @@
 
 
 ## Secretaria — base AD Campos (2026-12-10)
+- [ ] Auditar o importador contra o CSV real e impedir colunas ambíguas, matrículas duplicadas, datas inválidas e ativação automática sem situação informada.
+- [ ] Exibir antes da gravação o destino de cada coluna, a cobertura das métricas e uma amostra dos registros; validar com testes e com o arquivo real.
 - [x] Situação por pessoa aplicada pela lista de ativos (7.025 ativos / 12.237 inativos; 6.754 em igrejas ativas), com profissão, bairro e motivo da situação.
 - [x] Fotos dos ativos (6.683) extraídas pela posição no cartão e gravadas em área privada.
 - [x] Painel alinhado à Dashboard do Membros Web (membros, igrejas, faixas, cargos, profissões, aniversariantes).

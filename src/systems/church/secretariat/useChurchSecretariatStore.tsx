@@ -117,7 +117,7 @@ export interface ChurchSecretariatContextValue {
   // Importer & Isolated AD Campos Preset
   importMembrosWebMembers: (
     rows: ParsedMembrosWebRow[],
-    options?: { overwriteExistingFields?: boolean; autoCreateMissingUnits?: boolean }
+    options?: { overwriteExistingFields?: boolean; autoCreateMissingUnits?: boolean; defaultStatus?: string }
   ) => Promise<{ createdCount: number; updatedCount: number; newUnitsCount: number } | null>;
   importMembrosWebUnits: (
     rows: ParsedChurchesRow[]
@@ -947,7 +947,7 @@ export const ChurchSecretariatProvider = ({
   const importMembrosWebMembers = useCallback(
     async (
       rows: ParsedMembrosWebRow[],
-      options?: { overwriteExistingFields?: boolean; autoCreateMissingUnits?: boolean }
+      options?: { overwriteExistingFields?: boolean; autoCreateMissingUnits?: boolean; defaultStatus?: string }
     ) => {
       let resSummary = { createdCount: 0, updatedCount: 0, newUnitsCount: 0 };
       let detectedCongregations: string[] = [];
@@ -956,6 +956,7 @@ export const ChurchSecretariatProvider = ({
         const merged = mergeImportedMembersBatch(prev.members, rows, {
           defaultCongregation: unitsRef.current[0]?.name || "Igreja Sede",
           overwriteExistingFields: options?.overwriteExistingFields,
+          defaultStatus: options?.defaultStatus,
         });
         resSummary.createdCount = merged.createdCount;
         resSummary.updatedCount = merged.updatedCount;
