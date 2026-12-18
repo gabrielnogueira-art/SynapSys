@@ -363,7 +363,15 @@ export const ChurchWorkspace = ({ contract, overrides, initialArea }: ChurchWork
     isProfessor,
   ]);
 
-  if (secretariatAccess.loading || access.loading) {
+  // A tela de carregamento de acesso só aparece na primeira entrada: uma
+  // reverificação em segundo plano nunca desmonta a área de trabalho
+  // (isso fecharia as abas abertas e recarregaria os dados da Secretaria).
+  const [accessReady, setAccessReady] = useState(false);
+  useEffect(() => {
+    if (!secretariatAccess.loading && !access.loading) setAccessReady(true);
+  }, [secretariatAccess.loading, access.loading]);
+
+  if (!accessReady && (secretariatAccess.loading || access.loading)) {
     return <div className="p-6 text-sm text-muted-foreground">Carregando acesso às áreas da igreja…</div>;
   }
 

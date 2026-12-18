@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { supabase } from "@/integrations/supabase/client";
 import { useUserRole } from "@/hooks/useUserRole";
 import type { ModuleId } from "./types";
@@ -90,11 +90,17 @@ export function useContractAccess(contractId?: string): ContractAccessState {
     congregationId,
   } = useUserRole();
   const [access, setAccess] = useState<ContractAccessState>(EMPTY_ACCESS);
+  const loadedRef = useRef(false);
+  useEffect(() => {
+    if (!access.loading) loadedRef.current = true;
+  }, [access.loading]);
 
   useEffect(() => {
     if (roleLoading) return;
     let active = true;
-    setAccess((s) => ({ ...s, loading: true }));
+    // Recargas em segundo plano (renovacao de sessao, realtime) nao voltam
+    // para "loading": isso desmontaria a area de trabalho e fecharia as abas.
+    if (!loadedRef.current) setAccess((s) => ({ ...s, loading: true }));
 
     const load = async () => {
       const { data } = await supabase.auth.getSession();
