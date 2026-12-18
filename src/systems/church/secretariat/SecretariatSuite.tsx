@@ -206,7 +206,7 @@ export function SecretariatScreenHost({
   screenId: string;
   onOpenScreen: (screenId: string) => void;
 }) {
-  const { loading, error, reload, saveProgress } = useChurchSecretariat();
+  const { loading, error, reload, saveProgress, hasLoaded } = useChurchSecretariat();
   const screen = getSecretariatScreen(screenId);
   if (!screen) return null;
 
@@ -217,7 +217,9 @@ export function SecretariatScreenHost({
       </div>
     );
   }
-  if (error) {
+  // Erro na primeira carga: painel cheio. Erro em recarga silenciosa:
+  // aviso inline, a tela aberta continua montada com os dados atuais.
+  if (error && !hasLoaded) {
     return (
       <div className="p-6">
         <div className="rounded-lg border border-destructive/40 bg-destructive/10 p-4 text-sm space-y-3">
@@ -233,6 +235,14 @@ export function SecretariatScreenHost({
 
   return (
     <div className="p-3 sm:p-4 space-y-3">
+      {error && hasLoaded && (
+        <div className="rounded-md border border-amber-300 bg-amber-50 px-3 py-2 text-xs flex flex-wrap items-center gap-2">
+          <span>Não foi possível atualizar os dados agora; você continua com os dados já carregados.</span>
+          <Button size="sm" variant="outline" onClick={() => void reload()}>
+            <RefreshCw className="h-3.5 w-3.5 mr-1" /> Tentar novamente
+          </Button>
+        </div>
+      )}
       {saveProgress && (
         <div className="rounded-md border border-primary/30 bg-primary/10 px-3 py-2 text-xs flex items-center gap-2">
           <Loader2 className="h-3.5 w-3.5 animate-spin" />

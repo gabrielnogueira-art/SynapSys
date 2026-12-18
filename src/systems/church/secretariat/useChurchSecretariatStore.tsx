@@ -62,6 +62,8 @@ export interface ChurchSecretariatContextValue {
   canWrite: boolean;
   isAdmin: boolean;
   loading: boolean;
+  /** true depois da primeira carga com sucesso; recargas em segundo plano nao voltam para loading. */
+  hasLoaded: boolean;
   saving: boolean;
   /** Progresso de gravações grandes em lotes (importações); null quando ocioso. */
   saveProgress: SaveProgress | null;
@@ -158,6 +160,7 @@ export const ChurchSecretariatProvider = ({
   const persistedMembersRef = useRef<Map<string, FullSecretariatMember>>(new Map());
   const relationalRef = useRef(true);
   const legacyBlobMembersRef = useRef(false);
+  const loadedRef = useRef(false);
   const [saveProgress, setSaveProgress] = useState<SaveProgress | null>(null);
 
   const operatorInfo = useMemo(
@@ -222,14 +225,18 @@ export const ChurchSecretariatProvider = ({
   }, [contractId]);
 
   const loadAll = useCallback(async () => {
-    setLoading(true);
-    setError(null);
+    // Recargas depois da primeira carga (ex.: aprovar proposta na entrada)
+    // sao silenciosas: voltar para "loading" desmontaria a tela aberta e
+    // perderia o que estava preenchido nela.
+    if (!loadedRef.current) setLoading(true);
     const st = await fetchState();
     if (st.error !== null) {
       setError(st.error);
       setLoading(false);
       return;
     }
+    loadedRef.current = true;
+    setError(null);
     unitsRevRef.current = st.unitsRev;
     unitsRef.current = st.units;
     setUnits(st.units);
@@ -1012,6 +1019,7 @@ export const ChurchSecretariatProvider = ({
       canWrite,
       isAdmin,
       loading,
+      hasLoaded: loadedRef.current,
       saving,
       saveProgress,
       error,
