@@ -12,7 +12,7 @@ import { printSedeHtml, sedeFileUrl, useSedeRecords, type SedeRecord } from "../
 import { brl, fmtDate, isMinorOnTrip, seatsLeft, todayBrasilia, toNumber, travelAuthorizationHtml } from "../sede/sedeRules";
 
 type Registration = Tables<"church_caravan_registrations">;
-const STATUS: Record<string, string> = { pendente: "Reserva pendente", confirmada: "Confirmada", recusada: "Recusada", cancelada: "Cancelada" };
+const STATUS: Record<string, string> = { pendente: "Aguardando conferência", confirmada: "Confirmada", recusada: "Recusada", cancelada: "Cancelada" };
 export const caravanLink = (token: string) => `${resolvePublicAppOrigin()}/caravana/${token}`;
 
 export function CaravansTab() { return <SedeGate>{(w) => <CaravansInner canWrite={w} />}</SedeGate>; }
@@ -28,7 +28,7 @@ function CaravansInner({ canWrite }: { canWrite: boolean }) {
   }
   if (caravan) return <div className="space-y-4"><Button variant="ghost" size="sm" onClick={() => setOpenId(null)}><ArrowLeft className="h-4 w-4 mr-2" />Todas as caravanas</Button>
     <CaravanRegistrations caravan={caravan} canWrite={canWrite} church={clientName} onCopy={() => void copy(caravan)} /></div>;
-  return <SedeCrud store={store} kind="caravana" title="Caravanas" description="Cada caravana tem um link próprio: a pessoa se inscreve com a matrícula, paga por PIX e envia o comprovante. A vaga fica pendente até a Sede conferir." itemName="Caravana" canWrite={canWrite}
+  return <SedeCrud store={store} kind="caravana" title="Caravanas" description="Cada caravana tem um link próprio: a pessoa se inscreve com a matrícula, paga por PIX e envia o comprovante. A vaga só é ocupada quando a Sede confirma o pagamento; quem excede as vagas livres entra em lista de espera sem pagar." itemName="Caravana" canWrite={canWrite}
     defaults={() => ({ publicToken: crypto.randomUUID().replace(/-/g, ""), open: true, pixName: clientName })}
     validate={(d) => (d.returnDate && d.returnDate < d.departure ? "O retorno não pode ser antes da saída." : toNumber(d.price) > 0 && !String(d.pixKey ?? "").trim() ? "Informe a chave PIX para cobrar a inscrição." : null)}
     fields={[{ key: "title", label: "Nome da caravana", required: true, wide: true }, { key: "destination", label: "Destino", required: true }, { key: "seats", label: "Vagas", type: "number", hint: "0 = sem limite" },
@@ -61,7 +61,7 @@ function CaravanRegistrations({ caravan, canWrite, church, onCopy }: { caravan: 
   const left = seatsLeft(d.seats, rows.map((r) => r.status));
   const confirmed = useMemo(() => rows.filter((r) => r.status === "confirmada").length, [rows]);
   async function setStatus(r: Registration, status: string) {
-    if (status !== "confirmada" && !window.confirm(`${status === "recusada" ? "Recusar" : "Cancelar"} a inscrição de ${r.name}? A vaga será liberada.`)) return;
+    if (status !== "confirmada" && !window.confirm(`${status === "recusada" ? "Recusar" : "Cancelar"} a inscrição de ${r.name}?`)) return;
     const { data: user } = await supabase.auth.getUser();
     const { error: err } = await supabase.from("church_caravan_registrations").update({ status, reviewed_by: user.user?.id ?? null }).eq("id", r.id).eq("contract_id", contractId);
     if (err) toast({ title: "Inscrição não alterada", description: err.message, variant: "destructive" }); else await load();
@@ -86,7 +86,7 @@ function CaravanRegistrations({ caravan, canWrite, church, onCopy }: { caravan: 
       <thead><tr className="text-left border-b border-border text-muted-foreground"><th className="py-2 pr-3 font-medium">Matrícula</th><th className="pr-3 font-medium">Pessoa</th><th className="pr-3 font-medium">Congregação</th><th className="pr-3 font-medium">Telefone</th><th className="pr-3 font-medium">Responsável</th><th className="pr-3 font-medium">Situação</th><th className="text-right font-medium">Ações</th></tr></thead>
       <tbody>{rows.map((r) => { const g = (r.guardian ?? {}) as Record<string, string>; return <tr key={r.id} className="border-b border-border">
         <td className="py-2 pr-3">#{r.matricula}</td><td className="pr-3">{r.name}{r.is_minor && <span className="ml-2 text-xs text-destructive font-medium">menor</span>}</td><td className="pr-3">{r.congregation || "—"}</td><td className="pr-3">{r.phone || "—"}</td>
-        <td className="pr-3">{r.is_minor ? (g.name ? `${g.name} (${g.relationship || "responsável"})` : <strong className="text-destructive">Sem autorização</strong>) : "—"}</td><td className="pr-3">{STATUS[r.status] ?? r.status}</td>
+        <td className="pr-3">{r.is_minor ? (g.name ? `${g.name} (${g.relationship || "responsável"})` : <strong className="text-destructive">Sem autorização</strong>) : "—"}</td><td className="pr-3">{r.status === "pendente" && String(r.notes ?? "").startsWith("Lista de espera") ? "Lista de espera (sem pagamento)" : STATUS[r.status] ?? r.status}</td>
         <td className="text-right whitespace-nowrap">
           {r.receipt_path && <Button variant="ghost" size="icon" aria-label="Ver comprovante PIX" onClick={() => void openReceipt(r.receipt_path as string)}><Receipt className="h-4 w-4" /></Button>}
           {r.is_minor && <Button variant="ghost" size="icon" aria-label="Imprimir autorização do responsável" onClick={() => term(r)}><FileText className="h-4 w-4" /></Button>}

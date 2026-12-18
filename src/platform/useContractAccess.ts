@@ -112,6 +112,8 @@ export function useContractAccess(contractId?: string): ContractAccessState {
 
       const uid = session.user.id;
       const userEmail = session.user.email ?? null;
+      // Permissões gravadas por e-mail só valem para quem comprovou ser dono do endereço.
+      const verifiedEmail = session.user.email_confirmed_at ? userEmail : null;
       const metaName =
         typeof session.user.user_metadata?.display_name === "string"
           ? session.user.user_metadata.display_name
@@ -178,7 +180,7 @@ export function useContractAccess(contractId?: string): ContractAccessState {
           if (!allowedModules) {
             const overrides = cData.memberModuleOverrides;
             const byId = overrides?.[membership.id];
-            const byEmail = userEmail ? overrides?.[userEmail.toLowerCase()] : undefined;
+            const byEmail = verifiedEmail ? overrides?.[verifiedEmail.toLowerCase()] : undefined;
             const resolved = byId?.length ? byId : byEmail?.length ? byEmail : null;
             if (resolved) allowedModules = resolved;
           }
@@ -186,7 +188,7 @@ export function useContractAccess(contractId?: string): ContractAccessState {
             const levelOverrides = cData.memberModuleLevelOverrides;
             const resolvedLevels =
               levelOverrides?.[membership.id] ??
-              (userEmail ? levelOverrides?.[userEmail.toLowerCase()] : undefined) ??
+              (verifiedEmail ? levelOverrides?.[verifiedEmail.toLowerCase()] : undefined) ??
               null;
             if (resolvedLevels) moduleLevels = resolvedLevels;
           }
@@ -194,7 +196,7 @@ export function useContractAccess(contractId?: string): ContractAccessState {
             const congOverrides = cData.memberCongregationOverrides;
             const resolvedCong =
               congOverrides?.[membership.id] ??
-              (userEmail ? congOverrides?.[userEmail.toLowerCase()] : undefined) ??
+              (verifiedEmail ? congOverrides?.[verifiedEmail.toLowerCase()] : undefined) ??
               null;
             if (typeof resolvedCong === "string" && resolvedCong.trim()) {
               assignedCongregation = resolvedCong.trim();

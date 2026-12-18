@@ -1,4 +1,5 @@
-// Inscrição pública em caravanas: quem tem o link informa matrícula e nascimento; nada da base é listado.
+// Inscrição pública em caravanas: quem tem o link informa matrícula e nascimento; nenhum dado do cadastro é devolvido.
+// A vaga só é ocupada quando a Secretaria confirma; inscrições pendentes formam fila e não seguram lugar.
 import { createClient } from "npm:@supabase/supabase-js@2.57.2";
 import { z } from "npm:zod@3.25.76";
 
@@ -33,24 +34,27 @@ Deno.serve(async (req) => {
     const c = caravan.data as Record<string, unknown>;
     const { data: contract } = await db.from("platform_contracts").select("data").eq("id", caravan.contract_id).maybeSingle();
     const seats = Math.floor(Number(c.seats) || 0);
-    const { count } = await db.from("church_caravan_registrations").select("id", { count: "exact", head: true }).eq("caravan_id", caravan.id).in("status", ["pendente", "confirmada"]);
-    const seatsLeft = seats > 0 ? Math.max(seats - (count ?? 0), 0) : null;
+    const countBy = async (status: string) => (await db.from("church_caravan_registrations").select("id", { count: "exact", head: true }).eq("caravan_id", caravan.id).eq("status", status)).count ?? 0;
+    const [confirmed, waiting] = await Promise.all([countBy("confirmada"), countBy("pendente")]);
+    const seatsLeft = seats > 0 ? Math.max(seats - confirmed, 0) : null;
+    // Com mais inscrições em conferência do que vagas livres, a nova entra na lista de espera e não paga agora.
+    const waitlist = seatsLeft !== null && waiting >= seatsLeft;
     const departure = String(c.departure ?? "");
-    const open = c.open !== false && (!departure || departure >= today()) && seatsLeft !== 0;
+    const open = c.open !== false && (!departure || departure >= today());
     const price = Number(c.price) || 0;
 
     if (input.action === "info") {
-      return json({ church: (contract?.data as Record<string, unknown> | null)?.clientName ?? "", title: c.title ?? "", destination: c.destination ?? "", departure, returnDate: c.returnDate ?? "", price, pixKey: c.pixKey ?? "", pixName: c.pixName ?? "", pixCity: c.pixCity ?? "", notes: c.notes ?? "", open, seatsLeft });
+      return json({ church: (contract?.data as Record<string, unknown> | null)?.clientName ?? "", title: c.title ?? "", destination: c.destination ?? "", departure, returnDate: c.returnDate ?? "", price, pixKey: c.pixKey ?? "", pixName: c.pixName ?? "", pixCity: c.pixCity ?? "", notes: c.notes ?? "", open, seatsLeft, waiting, waitlist });
     }
-    if (!open) return json({ error: seatsLeft === 0 ? "As vagas desta caravana estão esgotadas." : "As inscrições desta caravana estão encerradas." }, 409);
+    if (!open) return json({ error: "As inscrições desta caravana estão encerradas." }, 409);
     const { data: member } = await db.from("church_secretariat_members").select("id,name,congregation,birth_date").eq("contract_id", caravan.contract_id).eq("matricula", input.matricula).maybeSingle();
     if (!member || !member.birth_date || member.birth_date !== input.birthDate) return json({ error: "Matrícula e data de nascimento não conferem com o cadastro. Procure a Secretaria da igreja." }, 400);
     const minor = ageOn(input.birthDate, departure || today()) < 18;
     if (minor && !input.guardian) return json({ error: "Para menores de 18 anos, preencha a autorização do responsável." }, 400);
-    if (price > 0 && !input.receipt) return json({ error: "Envie o comprovante do PIX." }, 400);
+    if (!waitlist && price > 0 && !input.receipt) return json({ error: "Envie o comprovante do PIX." }, 400);
 
     let receiptPath: string | null = null;
-    if (input.receipt) {
+    if (input.receipt && !waitlist) {
       let bytes: Uint8Array;
       try { bytes = Uint8Array.from(atob(input.receipt.base64), (ch) => ch.charCodeAt(0)); } catch { return json({ error: "Comprovante inválido." }, 400); }
       if (bytes.byteLength > 5 * 1024 * 1024) return json({ error: "O comprovante deve ter até 5 MB." }, 400);
@@ -58,15 +62,14 @@ Deno.serve(async (req) => {
       const up = await db.storage.from("church-sede-files").upload(receiptPath, bytes, { contentType: input.receipt.type });
       if (up.error) { console.error("receipt upload failed", up.error.message); return json({ error: "Não foi possível enviar o comprovante. Tente novamente." }, 500); }
     }
-    const { error } = await db.from("church_caravan_registrations").insert({ contract_id: caravan.contract_id, caravan_id: caravan.id, member_id: member.id, matricula: input.matricula, name: member.name, congregation: member.congregation, birth_date: input.birthDate, phone: input.phone, is_minor: minor, guardian: minor && input.guardian ? { ...input.guardian, consentAt: new Date().toISOString() } : {}, receipt_path: receiptPath, status: "pendente" });
+    const { error } = await db.from("church_caravan_registrations").insert({ contract_id: caravan.contract_id, caravan_id: caravan.id, member_id: member.id, matricula: input.matricula, name: member.name, congregation: member.congregation, birth_date: input.birthDate, phone: input.phone, is_minor: minor, guardian: minor && input.guardian ? { ...input.guardian, consentAt: new Date().toISOString() } : {}, receipt_path: receiptPath, status: "pendente", notes: waitlist ? "Lista de espera — ainda não pagou" : null });
     if (error) {
       if (receiptPath) await db.storage.from("church-sede-files").remove([receiptPath]);
       if (error.code === "23505") return json({ error: "Esta matrícula já está inscrita nesta caravana." }, 409);
-      if (error.message.includes("Vagas esgotadas")) return json({ error: "As vagas desta caravana estão esgotadas." }, 409);
       console.error("registration failed", error.message);
       return json({ error: "Não foi possível concluir a inscrição. Tente novamente." }, 500);
     }
-    return json({ name: member.name, isMinor: minor, status: "pendente" });
+    return json({ status: "pendente", waitlist });
   } catch (e) {
     console.error("caravan-signup error", e instanceof Error ? e.message : e);
     return json({ error: "Erro inesperado. Tente novamente." }, 500);

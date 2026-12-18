@@ -25,8 +25,9 @@ describe("áreas da Igreja Sede", () => {
     assert.deepEqual(ledgerBalance([{ type: "Entrada", amount: 100 }, { type: "Saída", amount: 30.5 }, { type: "Entrada", amount: "10" }]), { income: 110, expense: 30.5, balance: 79.5 });
   });
   it("caravana: recusadas e canceladas não ocupam vaga; sem limite quando vagas = 0", () => {
-    assert.equal(seatsLeft(3, ["pendente", "confirmada", "recusada", "cancelada"]), 1);
+    assert.equal(seatsLeft(3, ["pendente", "confirmada", "recusada", "cancelada"]), 2);
     assert.equal(seatsLeft(1, ["pendente", "confirmada"]), 0);
+    assert.equal(seatsLeft(1, ["pendente", "pendente"]), 1);
     assert.equal(seatsLeft(0, ["pendente"]), null);
   });
   it("menor de 18 no dia da viagem exige autorização", () => {

@@ -45,11 +45,11 @@ export function ledgerBalance(entries: Array<{ type?: string; amount?: unknown }
   return { income, expense, balance: cents(income - expense) };
 }
 
-/** Caravana: só inscrições pendentes ou confirmadas ocupam vaga; 0 vagas = sem limite. */
+/** Caravana: só inscrição confirmada pela Secretaria ocupa vaga; pendentes formam fila; 0 vagas = sem limite. */
 export function seatsLeft(seats: unknown, statuses: string[]): number | null {
   const total = Math.floor(num(seats));
   if (total <= 0) return null;
-  return Math.max(total - statuses.filter((s) => s === "pendente" || s === "confirmada").length, 0);
+  return Math.max(total - statuses.filter((s) => s === "confirmada").length, 0);
 }
 
 /** Idade completa em uma data de referência (AAAA-MM-DD); null se a data for inválida. */
