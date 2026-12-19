@@ -4,6 +4,7 @@ import {
   DEFAULT_CHART_OF_ACCOUNTS,
   DEFAULT_CHECKING_ACCOUNTS,
   makeDefaultFullTreasuryData,
+  mergeLegacyTreasurySave,
   normalizeFullTreasuryData,
 } from "./treasuryDefaults";
 import {
@@ -215,5 +216,31 @@ describe("PIX EMV BR Code & OFX/CSV bank reconciliation", () => {
     const rec = reconcileTransactions(parsed, openSched, store.entries);
     assert.equal(rec.confirmedSettlements, 1);
     assert.equal(rec.rows[0].matchStatus, "baixar_titulo");
+  });
+});
+
+describe("Salvar pela tela antiga da Tesouraria", () => {
+  it("preserva contas, plano de contas, agendamentos e fechamentos gravados", () => {
+    const stored = {
+      ...makeDefaultFullTreasuryData("AD Teste"),
+      schedules: [{ id: "s1" }],
+      closings: [{ congregation: "Igreja Sede", closedUntilDate: "2026-10-31" }],
+      nextLaunchNumber: 57,
+    };
+    const legacyNext = { nextReceiptSeq: 9, entries: [], catalogs: stored.catalogs, defaults: { ...stored.defaults, operatorName: "Novo" } };
+    const saved = mergeLegacyTreasurySave(stored, legacyNext) as unknown as typeof stored;
+    assert.deepEqual(saved.schedules, [{ id: "s1" }]);
+    assert.deepEqual(saved.closings, stored.closings);
+    assert.equal(saved.nextLaunchNumber, 57);
+    assert.deepEqual(saved.checkingAccounts, stored.checkingAccounts);
+    assert.equal(saved.nextReceiptSeq, 9);
+    assert.deepEqual(saved.entries, []);
+    const reloaded = normalizeFullTreasuryData(saved, "AD Teste");
+    assert.equal(reloaded.closings.length, 1);
+    assert.equal(reloaded.nextLaunchNumber, 57);
+  });
+  it("base antiga em lista é substituída pelo formato novo", () => {
+    const next = { nextReceiptSeq: 2, entries: [] };
+    assert.equal(mergeLegacyTreasurySave([{ id: "e1" }], next), next);
   });
 });

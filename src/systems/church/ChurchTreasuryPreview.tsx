@@ -1,6 +1,7 @@
 import { resolveMemberDirectory } from "@/systems/church/secretariat/secretariatMembersRepo";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { useContractModuleData } from "@/platform/useContractModuleData";
+import { mergeLegacyTreasurySave } from "@/systems/church/treasury/treasuryDefaults";
 import { supabase } from "@/integrations/supabase/client";
 import { useContractAccess } from "@/platform/useContractAccess";
 import { useViewerSession } from "@/platform/session";
@@ -529,7 +530,7 @@ export const ChurchTreasuryPreview = ({
     setRawTreasury((prevRaw) => {
       const next = updater(normalizeTreasuryData(prevRaw, clientName));
       onDone?.(next);
-      return next;
+      return mergeLegacyTreasurySave(prevRaw, next);
     });
   };
 

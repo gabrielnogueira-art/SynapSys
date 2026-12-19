@@ -45,6 +45,9 @@ function CaravanRegistrations({ caravan, canWrite, church, onCopy }: { caravan: 
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const [query, setQuery] = useState("");
+  // Escolher a pessoa só a deixa selecionada; a inscrição exige o botão, porque a matrícula é localizada enquanto se digita.
+  const [selected, setSelected] = useState<(typeof store.members)[number] | null>(null);
+  const [adding, setAdding] = useState(false);
   const d = caravan.data;
   const load = useCallback(async () => {
     const { data, error: err } = await supabase.from("church_caravan_registrations").select("*").eq("caravan_id", caravan.id).order("created_at").limit(1000);
@@ -69,7 +72,7 @@ function CaravanRegistrations({ caravan, canWrite, church, onCopy }: { caravan: 
   async function addManual(m: (typeof store.members)[number]) {
     if (!m.matricula) { toast({ title: "Esta pessoa não tem matrícula.", variant: "destructive" }); return; }
     const { error: err } = await supabase.from("church_caravan_registrations").insert({ contract_id: contractId, caravan_id: caravan.id, member_id: m.id, matricula: m.matricula, name: m.name, congregation: m.congregation, birth_date: m.birthDate || null, phone: m.phone, is_minor: !!m.birthDate && isMinorOnTrip(m.birthDate, d.departure || todayBrasilia()), notes: "Inscrição feita pela Secretaria" });
-    setQuery("");
+    setQuery(""); setSelected(null);
     if (err) toast({ title: "Inscrição não feita", description: err.code === "23505" ? "Esta matrícula já está inscrita nesta caravana." : err.message, variant: "destructive" }); else { toast({ title: `${m.name} inscrito(a)` }); await load(); }
   }
   async function openReceipt(path: string) {
@@ -81,7 +84,7 @@ function CaravanRegistrations({ caravan, canWrite, church, onCopy }: { caravan: 
     <header className="flex flex-wrap items-end justify-between gap-3"><div><h2 className="text-xl font-semibold">{d.title}</h2><p className="text-sm text-muted-foreground">{d.destination} · saída {fmtDate(d.departure)}{d.returnDate ? ` · retorno ${fmtDate(d.returnDate)}` : ""} · {brl(d.price)} por pessoa</p></div>
       <Button variant="outline" onClick={onCopy}><Copy className="h-4 w-4 mr-2" />Copiar link de inscrição</Button></header>
     <div className="flex flex-wrap gap-x-6 gap-y-1 border-y border-border py-2 text-sm"><span>Confirmadas: <strong>{confirmed}</strong></span><span>Aguardando conferência do PIX: <strong>{rows.filter((r) => r.status === "pendente").length}</strong></span><span>Vagas livres: <strong>{left === null ? "sem limite" : left}</strong></span><span>Menores: <strong>{rows.filter((r) => r.is_minor && (r.status === "pendente" || r.status === "confirmada")).length}</strong></span><span>Arrecadado (confirmadas): <strong>{brl(confirmed * toNumber(d.price))}</strong></span></div>
-    {canWrite && <div className="max-w-md space-y-1"><Label htmlFor="caravan-manual">Inscrever pela Secretaria</Label><MemberPicker id="caravan-manual" value={query} onText={setQuery} onPick={(m) => void addManual(m)} /></div>}
+    {canWrite && <div className="max-w-md space-y-1"><Label htmlFor="caravan-manual">Inscrever pela Secretaria</Label><MemberPicker id="caravan-manual" value={query} onText={(t) => { setQuery(t); setSelected(null); }} onPick={(m) => { setSelected(m); setQuery(m.matricula ? String(m.matricula) : m.name); }} /><Button type="button" disabled={!selected || adding} onClick={() => { if (!selected) return; setAdding(true); void addManual(selected).finally(() => setAdding(false)); }}>{selected ? `Inscrever ${selected.name}` : "Inscrever"}</Button><p className="text-xs text-muted-foreground">Digite a matrícula completa, confira a pessoa e só então inscreva.</p></div>}
     {error ? <div role="alert" className="text-destructive space-y-2"><p>Não foi possível carregar as inscrições: {error}</p><Button variant="outline" onClick={() => void load()}>Tentar novamente</Button></div> : loading ? <Loader2 className="h-5 w-5 animate-spin" /> : <div className="overflow-x-auto"><table className="w-full text-sm">
       <thead><tr className="text-left border-b border-border text-muted-foreground"><th className="py-2 pr-3 font-medium">Matrícula</th><th className="pr-3 font-medium">Pessoa</th><th className="pr-3 font-medium">Congregação</th><th className="pr-3 font-medium">Telefone</th><th className="pr-3 font-medium">Responsável</th><th className="pr-3 font-medium">Situação</th><th className="text-right font-medium">Ações</th></tr></thead>
       <tbody>{rows.map((r) => { const g = (r.guardian ?? {}) as Record<string, string>; return <tr key={r.id} className="border-b border-border">

@@ -239,6 +239,16 @@ export function makeDefaultFullTreasuryData(clientName: string): TreasuryFullSto
   };
 }
 
+/**
+ * A tela antiga da Tesouraria conhece só parte da base. Ao salvar, o que ela
+ * alterou é sobreposto ao registro gravado, preservando contas, plano de
+ * contas, agendamentos, fechamentos e demais dados que ela não conhece.
+ */
+export function mergeLegacyTreasurySave<T extends object>(storedRaw: unknown, legacyNext: T): T {
+  if (!storedRaw || typeof storedRaw !== "object" || Array.isArray(storedRaw)) return legacyNext;
+  return { ...(storedRaw as object), ...legacyNext };
+}
+
 export function normalizeFullTreasuryData(raw: unknown, clientName: string): TreasuryFullStoreData {
   const base = makeDefaultFullTreasuryData(clientName);
   if (Array.isArray(raw)) {
