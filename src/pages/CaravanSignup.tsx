@@ -31,7 +31,7 @@ export default function CaravanSignup() {
     call<CaravanInfo>({ action: "info", token }).then((data) => { if (active) setInfo({ data, isLoading: false }); }, (error: Error) => { if (active) setInfo({ error, isLoading: false }); });
     return () => { active = false; };
   }, [token]);
-  const [form, setForm] = useState({ matricula: "", birthDate: "", phone: "" });
+  const [form, setForm] = useState({ matricula: "", birthDate: "", cpf: "", phone: "" });
   const [guardian, setGuardian] = useState({ name: "", document: "", phone: "", relationship: "", consent: false });
   const [file, setFile] = useState<File | null>(null);
   const [busy, setBusy] = useState(false);
@@ -48,14 +48,14 @@ export default function CaravanSignup() {
   async function submit(e: React.FormEvent) {
     e.preventDefault(); if (!c) return;
     const matricula = Number(form.matricula.replace(/\D/g, ""));
-    const fail = !matricula ? "Informe sua matrícula." : !form.birthDate ? "Informe sua data de nascimento." : form.phone.replace(/\D/g, "").length < 8 ? "Informe um telefone para contato."
+    const fail = !matricula ? "Informe sua matrícula." : !form.birthDate ? "Informe sua data de nascimento." : form.cpf.replace(/\D/g, "").length !== 11 ? "Informe o CPF de quem vai viajar, com 11 dígitos." : form.phone.replace(/\D/g, "").length < 8 ? "Informe um telefone para contato."
       : minor && (!guardian.name.trim() || !guardian.document.trim() || !guardian.phone.trim() || !guardian.relationship.trim() || childName.trim().length < 3) ? "Preencha o nome do menor e todos os dados do responsável."
       : minor && !guardian.consent ? "O responsável precisa marcar a autorização." : c.price > 0 && !c.waitlist && !file ? "Envie o comprovante do PIX." : file && file.size > 5 * 1024 * 1024 ? "O comprovante deve ter até 5 MB." : null;
     if (fail) { setProblem(fail); return; }
     setBusy(true); setProblem(null);
     try {
       const receipt = file && !c.waitlist ? { type: file.type, base64: await toBase64(file) } : undefined;
-      setDone(await call<{ waitlist: boolean }>({ action: "register", token, matricula, birthDate: form.birthDate, phone: form.phone, guardian: minor ? guardian : undefined, receipt }));
+      setDone(await call<{ waitlist: boolean }>({ action: "register", token, matricula, birthDate: form.birthDate, cpf: form.cpf, phone: form.phone, guardian: minor ? guardian : undefined, receipt }));
     } catch (err) { setProblem(err instanceof Error ? err.message : "Não foi possível concluir a inscrição."); }
     setBusy(false);
   }
@@ -82,8 +82,9 @@ export default function CaravanSignup() {
                 <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                   <div className="space-y-1"><Label htmlFor="cv-matricula">Matrícula na igreja</Label><Input id="cv-matricula" inputMode="numeric" value={form.matricula} onChange={(e) => setForm((f) => ({ ...f, matricula: e.target.value }))} /></div>
                   <div className="space-y-1"><Label htmlFor="cv-birth">Data de nascimento</Label><Input id="cv-birth" type="date" value={form.birthDate} onChange={(e) => setForm((f) => ({ ...f, birthDate: e.target.value }))} /></div>
-                  <div className="space-y-1 sm:col-span-2"><Label htmlFor="cv-phone">Telefone / WhatsApp</Label><Input id="cv-phone" type="tel" value={form.phone} onChange={(e) => setForm((f) => ({ ...f, phone: e.target.value }))} /></div>
-                </div><p className="text-xs text-muted-foreground">Seu nome e congregação vêm do cadastro da igreja a partir da matrícula.</p>
+                  <div className="space-y-1"><Label htmlFor="cv-cpf">CPF de quem vai viajar</Label><Input id="cv-cpf" inputMode="numeric" autoComplete="off" maxLength={14} value={form.cpf} onChange={(e) => setForm((f) => ({ ...f, cpf: e.target.value }))} /></div>
+                  <div className="space-y-1"><Label htmlFor="cv-phone">Telefone / WhatsApp</Label><Input id="cv-phone" type="tel" value={form.phone} onChange={(e) => setForm((f) => ({ ...f, phone: e.target.value }))} /></div>
+                </div><p className="text-xs text-muted-foreground">Matrícula, nascimento e CPF precisam ser os do cadastro da igreja. Se o CPF não estiver cadastrado, a inscrição é feita na Secretaria.</p>
                 {c.waitlist && <p role="status" className="rounded-md border border-border bg-muted p-3 text-sm">As vagas livres já têm inscrições aguardando conferência. Você pode entrar na <strong>lista de espera</strong> sem pagar agora.</p>}</section>
               {minor && <section className="space-y-3"><h2 className="font-semibold">Autorização do responsável</h2><p className="text-sm text-muted-foreground">Quem tem menos de 18 anos na data da viagem só viaja com autorização.</p>
                 <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">

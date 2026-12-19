@@ -1,7 +1,8 @@
-// Inscrição pública em caravanas: quem tem o link informa matrícula e nascimento; nenhum dado do cadastro é devolvido.
+// Inscrição pública em caravanas: quem tem o link prova a identidade com matrícula, nascimento e CPF do cadastro; nenhum dado do cadastro é devolvido.
 // A vaga só é ocupada quando a Secretaria confirma; inscrições pendentes formam fila e não seguram lugar.
 import { createClient } from "npm:@supabase/supabase-js@2.57.2";
 import { z } from "npm:zod@3.25.76";
+import { identityMatches, onlyDigits } from "./identity.ts";
 
 const cors = { "Access-Control-Allow-Origin": "*", "Access-Control-Allow-Headers": "authorization, x-client-info, apikey, content-type", "Access-Control-Allow-Methods": "POST, OPTIONS" };
 const json = (body: unknown, status = 200) => new Response(JSON.stringify(body), { status, headers: { ...cors, "Content-Type": "application/json" } });
@@ -13,6 +14,7 @@ const Body = z.discriminatedUnion("action", [
     action: z.literal("register"), token,
     matricula: z.coerce.number().int().positive().max(99999999),
     birthDate: z.string().regex(/^\d{4}-\d{2}-\d{2}$/),
+    cpf: z.string().max(20).transform(onlyDigits).refine((v) => v.length === 11, "Informe o CPF com 11 dígitos"),
     phone: z.string().trim().min(8).max(30),
     guardian: z.object({ name: z.string().trim().min(3).max(120), document: z.string().trim().min(5).max(40), phone: z.string().trim().min(8).max(30), relationship: z.string().trim().min(2).max(40), consent: z.literal(true) }).optional(),
     receipt: z.object({ type: z.string().refine((t) => t in TYPES, "Envie imagem ou PDF"), base64: z.string().min(20).max(7_000_000) }).optional(),
@@ -47,8 +49,8 @@ Deno.serve(async (req) => {
       return json({ church: (contract?.data as Record<string, unknown> | null)?.clientName ?? "", title: c.title ?? "", destination: c.destination ?? "", departure, returnDate: c.returnDate ?? "", price, pixKey: c.pixKey ?? "", pixName: c.pixName ?? "", pixCity: c.pixCity ?? "", notes: c.notes ?? "", open, seatsLeft, waiting, waitlist });
     }
     if (!open) return json({ error: "As inscrições desta caravana estão encerradas." }, 409);
-    const { data: member } = await db.from("church_secretariat_members").select("id,name,congregation,birth_date").eq("contract_id", caravan.contract_id).eq("matricula", input.matricula).maybeSingle();
-    if (!member || !member.birth_date || member.birth_date !== input.birthDate) return json({ error: "Matrícula e data de nascimento não conferem com o cadastro. Procure a Secretaria da igreja." }, 400);
+    const { data: member } = await db.from("church_secretariat_members").select("id,name,congregation,birth_date,cpf").eq("contract_id", caravan.contract_id).eq("matricula", input.matricula).maybeSingle();
+    if (!member || !identityMatches(member, input)) return json({ error: "Matrícula, data de nascimento e CPF não conferem com o cadastro. Se o seu CPF não estiver cadastrado, faça a inscrição na Secretaria da igreja." }, 400);
     const minor = ageOn(input.birthDate, departure || today()) < 18;
     if (minor && !input.guardian) return json({ error: "Para menores de 18 anos, preencha a autorização do responsável." }, 400);
     if (!waitlist && price > 0 && !input.receipt) return json({ error: "Envie o comprovante do PIX." }, 400);
